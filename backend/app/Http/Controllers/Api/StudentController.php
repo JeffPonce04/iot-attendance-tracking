@@ -245,6 +245,23 @@ class StudentController extends Controller
     }
 
 
+    public function uploadPhoto(Request $request, Student $student)
+    {
+        $request->validate([
+            'photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ]);
+
+        $old = $student->photo_path;
+        $path = $request->file('photo')->store('students', 'public');
+        $student->update(['photo_path' => $path]);
+
+        if ($old && $old !== $path) {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete($old);
+        }
+
+        return response()->json(['message' => 'Profile picture updated.', 'student' => $student->fresh()]);
+    }
+
     public function import(Request $request)
     {
         $request->validate(['file' => ['required', 'file', 'mimes:csv,txt,xlsx,xls', 'max:5120']]);

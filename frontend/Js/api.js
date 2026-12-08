@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    const API_BASE = (window.RFID_CONFIG?.API_BASE_URL || 'http://127.0.0.1:8000/api').replace(/\/$/, '');
+    const API_BASE = (window.RFID_CONFIG?.API_BASE_URL || 'http://10.121.221.155:8000/api').replace(/\/$/, '');
     const TOKEN_KEY = 'rfid_access_token';
     const USER_KEY = 'rfid_user';
 

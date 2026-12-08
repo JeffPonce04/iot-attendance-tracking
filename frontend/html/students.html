@@ -6,7 +6,7 @@
     <title>Students | OCC</title>
     <link rel="stylesheet" href="../css/global.css">
     <link rel="stylesheet" href="../css/students.css">
-       <link rel="stylesheet" href="../css/skeleton.css">
+    <link rel="stylesheet" href="../css/student-photos.css">       <link rel="stylesheet" href="../css/skeleton.css">
     <link rel="stylesheet" href="../css/academic-manage.css">    
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -23,8 +23,10 @@
                       <a href="students.html" class="nav-item active"><i class="fa-solid fa-user-graduate"></i> <span>Students</span></a>
             <a href="academic.html" class="nav-item"><i class="fa-solid fa-sitemap"></i> <span>Academic Management</span></a>
 
-            <a href="tracking.html" class="nav-item"><i class="fa-solid fa-clipboard-user"></i> <span>Attendance Tracking</span></a>
-            <!-- <a href="records.html" class="nav-item"><i class="fa-solid fa-clock-rotate-left"></i> <span>Attendance Record</span></a>
+            <a href="tracking.html" class="nav-item"><i class="fa-solid fa-clipboard-user"></i>
+<span>Attendance Tracking</span></a>
+            <a href="devices.html" class="nav-item"><i class="fa-solid fa-microchip"></i> <span>Devices</span></a>      
+                        <!-- <a href="records.html" class="nav-item"><i class="fa-solid fa-clock-rotate-left"></i> <span>Attendance Record</span></a>
             <a href="settings.html" class="nav-item"><i class="fa-solid fa-gear"></i> <span>Settings</span></a> -->
         </nav>
         <div class="sidebar-bottom">
@@ -185,7 +187,19 @@
         <div class="modal-content">
             <div class="modal-header"><h2>Enroll New Student</h2><button class="modal-close" onclick="closeModal('addStudentModal')"><i class="fa-solid fa-xmark"></i></button></div>
             <form id="studentForm" onsubmit="addNewStudent(event)">
-                <div class="form-group"><label>Student ID</label><input type="text" id="newStudentId" placeholder="e.g., 2023-1-05394" required></div>
+                <div class="form-group">
+                    <label>Profile Picture</label>
+                    <div class="sp-photo-field">
+                        <div class="sp-photo-preview" id="newStudentPhotoPreview"><i class="fa-solid fa-user"></i></div>
+                        <div class="sp-photo-actions">
+                            <label class="btn-outline" for="newStudentPhoto"><i class="fa-solid fa-camera"></i> Choose photo</label>
+                            <button type="button" class="sp-photo-remove" id="newStudentPhotoRemove" hidden>Remove</button>
+                            <input type="file" id="newStudentPhoto" accept="image/jpeg,image/png,image/webp" hidden>
+                            <p class="sp-photo-hint">JPG, PNG or WebP, up to 2 MB. Optional.</p>
+                            <p class="sp-photo-msg" id="newStudentPhotoMsg" aria-live="polite"></p>
+                        </div>
+                    </div>
+                </div>                <div class="form-group"><label>Student ID</label><input type="text" id="newStudentId" placeholder="e.g., 2023-1-05394" required></div>
                 <div class="form-group"><label>Full Name</label><input type="text" id="newStudentName" placeholder="Enter the student full name" required></div>
                 <div class="form-group"><label>Gender</label><select id="newStudentGender"><option>Male</option><option>Female</option><option>Other</option></select></div>
                 <div class="form-group"><label>Year Level</label><select id="newStudentYearLevel" required></select></div>
@@ -220,6 +234,7 @@
     <script src="../Js/api.js"></script>
     <script src="../Js/global.js"></script>
     <script src="../Js/skeleton.js"></script>
+    <script src="../Js/student-photos.js"></script>
     <script src="../Js/students.js"></script>
     <script src="../Js/academic-manage.js"></script>
     <script>

@@ -14,12 +14,31 @@ class DeviceController extends Controller
 {
     public function index()
     {
-        $devices = Device::query()->orderBy('name')->get()->map(function (Device $device) {
-            $device->is_online = $device->last_seen_at && $device->last_seen_at->greaterThan(now()->subSeconds(30));
-            $device->status = $device->is_online ? 'ONLINE' : 'OFFLINE';
-            return $device;
-        });
-        return response()->json(['devices' => $devices]);
+        $devices = Device::query()
+            ->with(['sessions' => fn($q) => $q->where('status', 'ACTIVE')
+                ->with(['subject:id,code,name', 'section:id,name'])
+                ->latest('activated_at')])
+            ->orderBy('name')->get()->map(function (Device $device) {
+                $device->is_online = $device->last_seen_at && $device->last_seen_at->greaterThan(now()->subSeconds(30));
+                $device->status = $device->is_online ? 'ONLINE' : 'OFFLINE';
+                $device->seconds_since_seen = $device->last_seen_at
+                    ? (int) abs(now()->diffInSeconds($device->last_seen_at))
+                    : null;
+
+                $active = $device->sessions->first();
+                $device->active_session = $active ? [
+                    'id' => $active->id,
+                    'subject' => $active->subject?->name,
+                    'section' => $active->section?->name,
+                    'attendance_type' => $active->attendance_type,
+                    'start_time' => substr((string) $active->start_time, 0, 5),
+                    'end_time' => substr((string) $active->end_time, 0, 5),
+                ] : null;
+                $device->unsetRelation('sessions');
+                return $device;
+            });
+
+        return response()->json(['devices' => $devices, 'server_time' => now()->toIso8601String()]);
     }
 
     public function store(Request $request)

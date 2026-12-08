@@ -70,6 +70,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/students/{student}', [StudentController::class, 'update']);
     Route::delete('/students/{student}', [StudentController::class, 'archive']);
     Route::post('/students/{student}/rfid-registration', [StudentController::class, 'startRfidRegistration']);
+    Route::post('/students/{student}/photo', [StudentController::class, 'uploadPhoto']);
     Route::get('/device-commands/{command}', [DeviceCommandController::class, 'show']);
     Route::patch('/rfid-cards/{card}/status', [RfidCardController::class, 'updateStatus']);
 

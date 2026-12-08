@@ -184,10 +184,8 @@ class AttendanceSessionController extends Controller
 
     private function summaryData(AttendanceSession $session): array
     {
-        $eligible = $this->eligibleStudentsQuery($session)->get(['id', 'student_id', 'full_name']);
-
-        $records = AttendanceRecord::with('student:id,student_id,full_name')
-            ->where('session_id', $session->id)
+        $eligible = $this->eligibleStudentsQuery($session)->get(['id', 'student_id', 'full_name', 'photo_path']);
+        $records = AttendanceRecord::with('student:id,student_id,full_name,photo_path')->where('session_id', $session->id)
             ->where('attendance_type', $session->attendance_type)
             ->get()->keyBy('student_id');
 
@@ -196,13 +194,13 @@ class AttendanceSessionController extends Controller
             return [
                 'student_id' => $student->student_id,
                 'full_name' => $student->full_name,
+                'photo_url' => $student->photo_url,
                 'status' => $record?->status ?? ($session->status === 'CLOSED' ? 'ABSENT' : 'PENDING'),
                 'scanned_at' => $record?->scanned_at?->toDateTimeString(),
             ];
         })->values();
 
-        $latestScan = AttendanceRecord::with('student:id,student_id,full_name')
-            ->where('session_id', $session->id)
+        $latestScan = AttendanceRecord::with('student:id,student_id,full_name,photo_path')->where('session_id', $session->id)
             ->whereNotNull('scanned_at')
             ->latest('scanned_at')
             ->first();

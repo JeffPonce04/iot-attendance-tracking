@@ -13,7 +13,7 @@ class AttendanceRecordController extends Controller
     public function index(Request $request)
     {
         $records = AttendanceRecord::with([
-            'student:id,student_id,full_name,section_id,year_level_id',
+            'student:id,student_id,full_name,photo_path,section_id,year_level_id',
             'session:id,academic_year_id,year_level_id,section_id,subject_id,session_date,attendance_type',
             'session.academicYear:id,name',
             'session.section:id,name',

@@ -25,16 +25,16 @@
 
 // ------------------------- USER CONFIGURATION -------------------------
 
-const char* WIFI_SSID = "YOUR_WIFI_NAME";
-const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
+const char* WIFI_SSID = "Techno Spark 20pro 5g";
+const char* WIFI_PASSWORD = "12042004";
 
 // Use your computer's LAN IPv4 address, not 127.0.0.1.
 // Example: http://192.168.1.10:8000/api
-const char* API_BASE_URL = "http://192.168.1.10:8000/api";
+const char* API_BASE_URL = "http://10.121.221.155:8000/api";
 
 // Copy the one-time key printed by `php artisan db:seed`.
 // Do not share this key publicly.
-const char* DEVICE_API_KEY = "PASTE_YOUR_ESP32_DEVICE_API_KEY_HERE";
+const char* DEVICE_API_KEY = "lXLF8NWiSSfTVykOB53R6I7dtp66WT2f120icIO5bY3Xd69TpdB54tiP";
 
 const char* FIRMWARE_VERSION = "1.0.0";
 
