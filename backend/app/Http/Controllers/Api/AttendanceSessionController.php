@@ -176,8 +176,31 @@ class AttendanceSessionController extends Controller
         return response()->json(['message' => 'Student excused.', 'summary' => $this->summaryData($session)]);
     }
 
-    public function unexcuse(Request $request, AttendanceSession $session)
+    public function removeScan(Request $request, AttendanceSession $session)
     {
+        $data = $request->validate(['student_id' => ['required', 'integer']]);
+
+        if ($session->status !== 'ACTIVE') {
+            return response()->json(['message' => 'Scans can only be removed while the session is active.'], 422);
+        }
+
+        $deleted = AttendanceRecord::where('session_id', $session->id)
+            ->where('attendance_type', $session->attendance_type)
+            ->where('student_id', $data['student_id'])
+            ->whereNotNull('scanned_at')
+            ->delete();
+
+        if (! $deleted) {
+            return response()->json(['message' => 'This student has no scan in this session.'], 404);
+        }
+
+        return response()->json(['message' => 'Scan removed. The student can scan again.']);
+    }
+
+    public function unexcuse(
+        Request $request,
+        AttendanceSession $session
+    ) {
         $data = $request->validate(['student_id' => ['required', 'integer', 'exists:students,id']]);
 
         $record = AttendanceRecord::where([

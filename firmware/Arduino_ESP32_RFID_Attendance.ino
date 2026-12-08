@@ -51,20 +51,25 @@
 // MFRC522 rfid(SS_PIN, RST_PIN);
 
 // // ------------------------- STATE -------------------------
+// // "volatile" values are shared by the card loop (core 1) and the network task (core 0).
 // String   bootId;
 // uint32_t scanCounter = 0;
-// bool     hasSession = false;
-// String   sessionLabel = "";
-// bool     registerMode = false;
-// long     registerCommandId = 0;
-// String   registerStudent = "";
+// volatile bool hasSession = false;
+// String   sessionLabel = "";            // guarded by stateLock
+// volatile bool registerMode = false;
+// volatile long registerCommandId = 0;
+// String   registerStudent = "";         // guarded by stateLock
 // String   lastScreenKey = "";
-// unsigned long sessionStartMs = 0;
+// volatile unsigned long sessionStartMs = 0;
+// volatile long graceEndMs = 0;          // millis() value when the grace period ends
+// volatile bool isTimeOut = false;
 // unsigned long lastClockSec = 0xFFFFFFFF;
-// unsigned long lastPoll = 0, lastHeartbeat = 0, lastWifiTry = 0;
-// bool errorLatched = false;        // red LED stays on until "Try Again" on the website
+// unsigned long lastWifiTry = 0;
+// volatile bool errorLatched = false;    // red LED stays on until "Try Again" on the website
 // bool readerOk = true;
-// unsigned long lastErrorCheck = 0;
+// SemaphoreHandle_t stateLock;
+// volatile bool pollNow = false;             // ask the network task to poll right away
+// volatile bool registerBeepPending = false; // network task asks loop() to double-beep
 // // ------------------------- LCD / SOUND / LED -------------------------
 // void lcdShow(const String& a, const String& b) {
 //   lcd.clear();
@@ -125,11 +130,21 @@
 //   digitalWrite(LED_ERROR, errorLatched ? HIGH : LOW);
 // }
 
-// // Running time since the session became active, as HH:MM:SS
-// String clockText() {
-//   unsigned long s = (millis() - sessionStartMs) / 1000;
-//   char buf[9];
-//   snprintf(buf, sizeof(buf), "%02lu:%02lu:%02lu", (s / 3600) % 100, (s / 60) % 60, s % 60);
+// // LCD line 1 during a session:
+// //   TIME IN : "GRACE 00:14:59" counting down, then "LATE +00:02:10" counting up
+// //   TIME OUT: "TIME  00:05:12" running time
+// String sessionLine() {
+//   char buf[17];
+//   if (isTimeOut) {
+//     unsigned long s = (millis() - sessionStartMs) / 1000;
+//     snprintf(buf, sizeof(buf), "TIME  %02lu:%02lu:%02lu", (s / 3600) % 100, (s / 60) % 60, s % 60);
+//   } else {
+//     long rem = (graceEndMs - (long)millis()) / 1000;
+//     bool late = rem < 0;
+//     unsigned long s = late ? (unsigned long)(-rem) : (unsigned long)rem;
+//     snprintf(buf, sizeof(buf), late ? "LATE +%02lu:%02lu:%02lu" : "GRACE %02lu:%02lu:%02lu",
+//              (s / 3600) % 100, (s / 60) % 60, s % 60);
+//   }
 //   return String(buf);
 // }
 
@@ -219,7 +234,6 @@
 //   if (apiCall("GET", "/device/error", "", res) == 200 && !(res["pending"] | false)) {
 //     errorLatched = false;
 //     setErrorLed();
-//     lastScreenKey = "";
 //   }
 // }
 
@@ -234,17 +248,21 @@
 //   digitalWrite(LED_READY, ready ? HIGH : LOW);
 
 
+//    xSemaphoreTake(stateLock, portMAX_DELAY);
+//   String label = sessionLabel, student = registerStudent;
+//   xSemaphoreGive(stateLock);
+
 //   String key = String((int)wifiOk) + "|" +
 //                String((int)registerMode) + "|" +
 //                String((int)hasSession) + "|" +
-//                sessionLabel + "|" + registerStudent;
+//                label + "|" + student;
 //   if (key != lastScreenKey) {
 //     lastScreenKey = key;
 //     lastClockSec = 0xFFFFFFFF;
 
 //     if (!wifiOk)           lcdShow("WiFi lost", "Reconnecting...");
-//     else if (registerMode) lcdShow("REGISTER CARD", registerStudent);
-//     else if (hasSession)   lcdShow("TIME " + clockText(), sessionLabel);
+//     else if (registerMode) lcdShow("REGISTER CARD", student);
+//     else if (hasSession)   lcdShow(sessionLine(), label);
 //     else                   lcdShow("Scanner Inactive", "No session");
 //   }
 
@@ -253,8 +271,8 @@
 //     unsigned long sec = (millis() - sessionStartMs) / 1000;
 //     if (sec != lastClockSec) {
 //       lastClockSec = sec;
-//       lcd.setCursor(5, 0);
-//       lcd.print(clockText());
+//       lcd.setCursor(0, 0);
+//       lcd.print(sessionLine());
 //     }
 //   }
 // }
@@ -265,27 +283,33 @@
 //   if (code != 200) return;
 
 //   JsonObject s = d["active_session"].as<JsonObject>();
+//   JsonObject c = d["command"].as<JsonObject>();
+
+//   xSemaphoreTake(stateLock, portMAX_DELAY);
 //   bool wasSession = hasSession;
 //   String previousSessionLabel = sessionLabel;
 //   hasSession = !s.isNull();
 
 //   if (hasSession) {
 //     bool isOut = String(s["attendance_type"] | "") == "TIME_OUT";
+//     isTimeOut = isOut;
 //     sessionLabel = String(isOut ? "OUT " : "IN ") + String(s["subject"] | "");
-//     // Start/reset the displayed timer when a session starts or changes.
+//     // Start/reset the timer when a session starts or changes.
 //     if (!wasSession || sessionLabel != previousSessionLabel) {
 //       sessionStartMs = millis();
+//       if (s["late_in_seconds"].is<long>()) {
+//         graceEndMs = (long)millis() + s["late_in_seconds"].as<long>() * 1000L;
+//       } else {
+//         graceEndMs = (long)millis() + (long)(s["grace_period_minutes"] | 15) * 60000L;
+//       }
 //     }
 //   } else {
 //     sessionLabel = "";
 //   }
 
-//   JsonObject c = d["command"].as<JsonObject>();
 //   if (!c.isNull() && String(c["type"] | "") == "REGISTER_RFID") {
 //     long newId = c["id"] | 0;
-//     if (!registerMode || newId != registerCommandId) {
-//       shortBeep(); delay(80); shortBeep();   // double beep = ready to register
-//     }
+//     if (!registerMode || newId != registerCommandId) registerBeepPending = true;
 //     registerMode = true;
 //     registerCommandId = newId;
 //     registerStudent = String(c["student_name"] | "Student");
@@ -294,7 +318,10 @@
 //     registerCommandId = 0;
 //     registerStudent = "";
 //   }
+//   xSemaphoreGive(stateLock);
 // }
+
+
 
 // // ------------------------- CARD HANDLING -------------------------
 // unsigned long lastReaderCheck = 0;
@@ -375,10 +402,24 @@
 //     showStudentResult(studentName.length() ? studentName : String("Already scanned"),
 //                       msg.length() ? msg : String("Duplicate"));
 //   } else {
-//     if (hasSession) raiseError(msg.length() ? msg + " (UID " + uid + ")" : "Unregistered RFID card " + uid);
-//     errorBeep();
-//     showStudentResult(studentName.length() ? studentName : String("Rejected"),
-//                       msg.length() ? msg : String("Scan rejected"));
+//     // Unknown card = no student name came back, and the server said 404 or used "not registered" wording.
+//     String lower = msg; lower.toLowerCase();
+//     bool unknownCard = studentName.length() == 0 &&
+//       (code == 404 || lower.indexOf("unregistered") >= 0 || lower.indexOf("not registered") >= 0 ||
+//        lower.indexOf("unknown") >= 0 || lower.indexOf("no student") >= 0 ||
+//        lower.indexOf("not found") >= 0 || lower.indexOf("no active card") >= 0);
+
+//     if (unknownCard) {
+//       // Not registered: reject the scan. Fixed wording so the website shows the Register RFID modal.
+//       if (hasSession) raiseError("Unregistered RFID card " + uid);
+//       errorBeep();
+//       scrollLine2("Not registered", uid);
+//     } else {
+//       if (hasSession) raiseError(msg.length() ? msg + " (UID " + uid + ")" : "Scan rejected for card " + uid);
+//       errorBeep();
+//       showStudentResult(studentName.length() ? studentName : String("Rejected"),
+//                         msg.length() ? msg : String("Scan rejected"));
+//     }
 //   }
 //   setErrorLed();
 // }
@@ -386,8 +427,7 @@
 // void handleRegistration(const String& uid) {
 //   lcdShow("Registering...", uid);
 //   JsonDocument body, r;
-//   body["command_id"] = registerCommandId;
-//   body["uid"] = uid;
+//   body["command_id"] = (long)registerCommandId;  body["uid"] = uid;
 //   String payload; serializeJson(body, payload);
 
 //   int code = apiCall("POST", "/device/rfid-registration", payload, r);
@@ -403,6 +443,23 @@
 //   } else {
 //     errorBeep();
 //     scrollLine2("Register failed", msg);
+//   }
+// }
+
+// // ------------------------- NETWORK TASK (core 0) -------------------------
+// // Heartbeat, session polling and error checks run here, so slow HTTP never blocks
+// // the card reader or the LCD countdown in loop() (core 1).
+// void networkTask(void*) {
+//   unsigned long lastPollT = 0, lastBeatT = 0, lastErrT = 0;
+//   for (;;) {
+//     ensureWiFi();
+//     if (WiFi.status() == WL_CONNECTED) {
+//       unsigned long now = millis();
+//       if (now - lastBeatT >= HEARTBEAT_MS) { lastBeatT = now; sendHeartbeat(); }
+//       if (pollNow || millis() - lastPollT >= POLL_MS) { pollNow = false; lastPollT = millis(); pollCommands(); }
+//       if (errorLatched && millis() - lastErrT >= 1500) { lastErrT = millis(); checkErrorCleared(); }
+//     }
+//     vTaskDelay(pdMS_TO_TICKS(50));
 //   }
 // }
 
@@ -438,6 +495,7 @@
 //   delay(2000);
 //   Serial.println("RFID SYSTEM READY!");
 
+//   stateLock = xSemaphoreCreateMutex();
 //   bootId = String((uint32_t)esp_random(), HEX);   // keeps scan_reference unique after reboots
 //   connectWiFi();
 //   if (WiFi.status() == WL_CONNECTED) {
@@ -447,11 +505,15 @@
 //   }
 //   lastScreenKey = "";
 //   refreshIdle();
+//   xTaskCreatePinnedToCore(networkTask, "net", 12288, nullptr, 1, nullptr, 0);
 // }
 
 // // ------------------------- LOOP -------------------------
 // void loop() {
-//   ensureWiFi();
+//   if (registerBeepPending) {             // double beep = ready to register
+//     registerBeepPending = false;
+//     shortBeep(); delay(80); shortBeep();
+//   }
 
 //   // Read the card FIRST so a tap is not missed while HTTP calls are running.
 //   if (cardPresent() && rfid.PICC_ReadCardSerial()) {
@@ -471,15 +533,14 @@
 //         else              handleScan(uid);
 //         lastUidAt = millis();
 //         lastScreenKey = "";   // force idle screen redraw
-//         lastPoll = 0;         // re-check session/command right away
+//              pollNow = true;       // network task re-checks session/command right away
 //       }
 //     } else {
 //       // Unreadable / unsupported card: flag it with the error LED
 //       rfid.PICC_HaltA();
 //       rfid.PCD_StopCrypto1();
 //       lastUidAt = millis();   // don't re-fire while this card stays on the reader
-//       errorBeep();
-//       if (hasSession && !registerMode) raiseError("RFID card could not be read. Tap the card again.");
+//          if (hasSession && !registerMode) raiseError("RFID card could not be read. Tap the card again.");
 //       errorBeep();
 //       lcdShow("Invalid card", "Try again");
 //       delay(1200);
@@ -496,13 +557,5 @@
 //     readerOk = ok;
 //   }
 
-//   if (WiFi.status() == WL_CONNECTED) {
-//     if (now - lastHeartbeat >= HEARTBEAT_MS) { lastHeartbeat = now; sendHeartbeat(); }
-//     if (now - lastPoll >= POLL_MS)           { lastPoll = now; pollCommands(); }
-//     if (errorLatched && now - lastErrorCheck >= 1500) { lastErrorCheck = now; checkErrorCleared(); }
-//   }
 //   refreshIdle();
 // }
-
-
-UPDATED

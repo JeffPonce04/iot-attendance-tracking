@@ -448,7 +448,22 @@
 
         .feed-column .attendance-table th, .feed-column .attendance-table td { padding: 10px 12px; }
         .feed-column .tap-photo { width: 52px; height: 52px; }
-        .feed-column .status-badge { min-width: 76px; }
+         .feed-column .status-badge { min-width: 76px; }
+
+        /* ---- REMOVE SCAN BUTTON (shows on row hover) ---- */
+        .feed-column .status-cell { position: relative; }
+        .feed-remove {
+            position: absolute; inset: 0; margin: auto; height: 32px; width: calc(100% - 16px);
+            display: none; align-items: center; justify-content: center; gap: 6px;
+            border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; border-radius: 8px;
+            font-family: 'Inter', sans-serif; font-weight: 600; font-size: .78rem; cursor: pointer;
+            transition: background .15s, color .15s;
+        }
+        .feed-remove:hover { background: #ef4444; border-color: #ef4444; color: #fff; }
+        .feed-column tbody tr:hover .feed-remove,
+        .feed-column tbody tr:focus-within .feed-remove { display: inline-flex; }
+        .feed-column tbody tr:hover .status-cell:has(.feed-remove) .status-badge,
+        .feed-column tbody tr:focus-within .status-cell:has(.feed-remove) .status-badge { visibility: hidden; }
 
         /* ---- ERROR MODAL ---- */
         .error-backdrop {
@@ -475,7 +490,10 @@
         .btn-error-retry { background: #ef4444; color: #fff; border-color: #ef4444 !important; }
         .btn-error-retry:hover { background: #dc2626; }
         .btn-error-close { background: #fff; color: #475569; }
-        .btn-error-close:hover { background: #f8fafc; }
+               .btn-error-close:hover { background: #f8fafc; }
+        .btn-error-register { background: #2563eb; color: #fff; border-color: #2563eb !important; }
+        .btn-error-register:hover { background: #1d4ed8; }
+        .error-modal .error-actions button[hidden] { display: none; }
         /* ---- HIGHLIGHTED LATEST TAP CARD (replaced on every tap) ---- */
         #tapCard {
             background: linear-gradient(135deg, #ffffff 0%, #f0fdf4 100%);
@@ -564,9 +582,133 @@
         .ex-actions button { padding: 10px 18px; border-radius: 10px; font-weight: 600; font-size: .9rem; cursor: pointer; border: 1px solid #e2e8f0; font-family: inherit; }
         .ex-cancel { background: #fff; color: #475569; }
         .ex-save { background: #2563eb; border-color: #2563eb !important; color: #fff; }
-        .ex-save:disabled { opacity: .6; cursor: not-allowed; }    </style></head>
+        .ex-save:disabled { opacity: .6; cursor: not-allowed; }
+
+        /* ---- PAGE LOADING OVERLAY ---- */
+        .page-content-wrapper { position: relative; }
+
+        /* ---- SKELETON LOADING ---- */
+        @keyframes skShimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+        .sk-shimmer,
+        .tracker-layout.is-loading .scanner-column .tracker-box > :not(.insights-row):not(.scan-result):not(.tap-card):not(.schedule-hint),
+        .tracker-layout.is-loading .insight-tile {
+            background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%) !important;
+            background-size: 200% 100% !important;
+            animation: skShimmer 1.2s ease-in-out infinite;
+        }
+        .tracker-layout.is-loading .scanner-column .tracker-box > :not(.insights-row):not(.scan-result):not(.tap-card):not(.schedule-hint),
+        .tracker-layout.is-loading .insight-tile {
+            color: transparent !important; border-color: transparent !important;
+            border-radius: 10px; pointer-events: none; box-shadow: none;
+        }
+        .tracker-layout.is-loading .scanner-column .tracker-box > :not(.insights-row) *,
+        .tracker-layout.is-loading .insight-tile * { visibility: hidden; }
+        .tracker-layout.is-loading .tracker-box > .scanner-icon-wrapper { border-radius: 50%; }
+
+        .sk-bar { display: block; height: 14px; border-radius: 6px; }
+        .sk-avatar { display: block; width: 52px; height: 52px; border-radius: 8px; }
+        .sk-row td { padding: 12px !important; }
+
+        /* ---- ANIMATIONS ---- */
+        @keyframes fadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes modalPop { from { opacity: 0; transform: scale(.96) translateY(8px); } to { opacity: 1; transform: none; } }
+        @keyframes rowSlideIn { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+        @keyframes dotPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(1.35); } }
+        @keyframes numBump { 0% { transform: scale(1); } 40% { transform: scale(1.25); } 100% { transform: scale(1); } }
+
+        /* reveal after the skeleton finishes */
+        .tracker-layout.reveal .scanner-column .tracker-box { animation: fadeUp .5s cubic-bezier(.16,1,.3,1) both; }
+        .tracker-layout.reveal .feed-column .attendance-table-wrapper { animation: fadeUp .5s .12s cubic-bezier(.16,1,.3,1) both; }
+        .tracker-layout.reveal .insight-tile { animation: fadeUp .45s cubic-bezier(.16,1,.3,1) both; }
+        .tracker-layout.reveal .insight-tile:nth-child(1) { animation-delay: .20s; }
+        .tracker-layout.reveal .insight-tile:nth-child(2) { animation-delay: .26s; }
+        .tracker-layout.reveal .insight-tile:nth-child(3) { animation-delay: .32s; }
+        .tracker-layout.reveal .insight-tile:nth-child(4) { animation-delay: .38s; }
+        .tracker-layout.reveal .insight-tile:nth-child(5) { animation-delay: .44s; }
+        .tracker-layout.reveal .insight-tile:nth-child(6) { animation-delay: .50s; }
+
+        /* new feed rows */
+        .feed-column tbody tr.row-new { animation: rowSlideIn .45s cubic-bezier(.16,1,.3,1) both; animation-delay: var(--d, 0ms); }
+
+        /* count-up bump */
+        .insight-tile strong { display: block; }
+        .insight-tile strong.bump { animation: numBump .35s ease; }
+
+        /* scanner status dot */
+        .scanner-status-badge.active:not(.offline) i { animation: dotPulse 1.4s ease-in-out infinite; }
+
+        /* modals + backdrops */
+        .na-backdrop.show, .ex-backdrop.show, .error-backdrop.show, #modalBackdrop.show { animation: fadeIn .2s ease both; }
+        .na-modal.show, .ex-modal.show { animation: modalPop .3s cubic-bezier(.16,1,.3,1) both; }
+
+        /* buttons */
+        .btn-primary-activate, .btn-done, .btn-config-open, .na-act, .ex-actions button, .error-modal button {
+            transition: transform .15s ease, box-shadow .15s ease, background .15s ease;
+        }
+        .btn-primary-activate:not(.is-blocked):hover, .btn-done:hover { transform: translateY(-2px); }
+        .btn-primary-activate:active, .btn-done:active, .btn-config-open:active, .na-act:active { transform: scale(.97); }
+
+             /* ---- CONFIRM MODAL ---- */
+        .cf-backdrop { display: none; position: fixed; inset: 0; z-index: 1300; background: rgba(15,23,42,.55); }
+        .cf-backdrop.show { display: block; animation: fadeIn .2s ease both; }
+        .cf-modal {
+            display: none; position: fixed; inset: 0; margin: auto; z-index: 1301;
+            height: fit-content; width: min(420px, calc(100% - 32px));
+            background: #fff; border-radius: 14px; border: 1px solid #e2e8f0;
+            box-shadow: 0 25px 60px -12px rgba(0,0,0,.35);
+            padding: 28px 24px 20px; text-align: center; font-family: 'Inter', sans-serif;
+        }
+        .cf-modal.show { display: block; animation: modalPop .3s cubic-bezier(.16,1,.3,1) both; }
+        .cf-icon {
+            width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center; font-size: 1.5rem;
+            background: #fef2f2; color: #ef4444;
+        }
+        .cf-modal[data-tone="warning"] .cf-icon { background: #fffbeb; color: #d97706; }
+        .cf-modal[data-tone="primary"] .cf-icon { background: #eff6ff; color: #2563eb; }
+        .cf-modal h3 { margin: 0 0 8px; font-size: 1.2rem; color: #0f172a; }
+        .cf-modal p { margin: 0 0 22px; color: #64748b; font-size: .92rem; line-height: 1.55; overflow-wrap: anywhere; }
+        .cf-actions { display: flex; gap: 10px; justify-content: center; }
+        .cf-actions button {
+            flex: 1; max-width: 170px; padding: 11px 18px; border-radius: 10px; cursor: pointer;
+            font-family: 'Inter', sans-serif; font-weight: 600; font-size: .9rem;
+            border: 1px solid #e2e8f0; transition: transform .15s ease, background .15s ease, box-shadow .15s ease;
+        }
+        .cf-actions button:active { transform: scale(.97); }
+        .cf-cancel { background: #fff; color: #475569; }
+        .cf-cancel:hover { background: #f8fafc; }
+        .cf-ok { background: #ef4444; border-color: #ef4444 !important; color: #fff; }
+        .cf-ok:hover { background: #dc2626; }
+        .cf-ok:focus-visible, .cf-cancel:focus-visible { outline: 3px solid rgba(37,99,235,.35); outline-offset: 2px; }
+        .cf-modal[data-tone="warning"] .cf-ok { background: #d97706; border-color: #d97706 !important; }
+        .cf-modal[data-tone="warning"] .cf-ok:hover { background: #b45309; }
+        .cf-modal[data-tone="primary"] .cf-ok { background: #2563eb; border-color: #2563eb !important; }
+        .cf-modal[data-tone="primary"] .cf-ok:hover { background: #1d4ed8; }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+        }
+        .page-loader {
+            position: absolute; inset: 0; z-index: 5;
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+            background: rgba(248, 250, 252, .95);
+            font-family: 'Inter', sans-serif; color: #475569; font-weight: 600; font-size: .95rem;
+            opacity: 1; transition: opacity .3s ease;
+        }
+        .page-loader.done { opacity: 0; pointer-events: none; }
+        .page-loader[hidden] { display: none; }
+        .page-loader .spinner {
+            width: 44px; height: 44px; border-radius: 50%;
+            border: 4px solid #e2e8f0; border-top-color: #2563eb;
+            animation: loaderSpin .8s linear infinite;
+        }
+        @keyframes loaderSpin { to { transform: rotate(360deg); } }   </style></head>
 <body>
-    <!-- ===== [SIDEBAR] ===== -->
+        <div class="page-content-wrapper">
+  
+
+            <!-- ===== [PAGE HEADER] ===== -->
     <aside class="sidebar">
         <a href="dashboard.html" class="sidebar-brand">
             <img src="../image/occLogo.png" alt="OCC Logo">
@@ -804,7 +946,8 @@
         <p id="errorMessage"></p>
         <div class="error-actions">
             <button type="button" class="btn-error-close" id="errorCloseBtn">Close</button>
-            <button type="button" class="btn-error-retry" id="errorRetryBtn"><i class="fa-solid fa-rotate-right"></i> Try Again</button>
+            <button type="button" class="btn-error-register" id="errorRegisterBtn" hidden><i class="fa-solid fa-id-card"></i> Register RFID</button>
+                        <button type="button" class="btn-error-retry" id="errorRetryBtn"><i class="fa-solid fa-rotate-right"></i> Try Again</button>
         </div>
     </div>
 
@@ -892,6 +1035,18 @@
                 </thead>
                 <tbody id="summaryTableBody"></tbody>
             </table>
+        </div>
+    </div>
+
+   <!-- ===== MODAL: CONFIRM ===== -->
+    <div class="cf-backdrop" id="confirmBackdrop"></div>
+    <div class="cf-modal" id="confirmModal" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage" data-tone="danger">
+        <div class="cf-icon"><i id="confirmIcon" class="fa-solid fa-triangle-exclamation"></i></div>
+        <h3 id="confirmTitle">Are you sure?</h3>
+        <p id="confirmMessage"></p>
+        <div class="cf-actions">
+            <button type="button" class="cf-cancel" id="confirmCancelBtn">Cancel</button>
+            <button type="button" class="cf-ok" id="confirmOkBtn"><span id="confirmOkLabel">Confirm</span></button>
         </div>
     </div>
 

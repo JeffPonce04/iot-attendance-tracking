@@ -28,6 +28,8 @@ Route::prefix('device')->middleware('device.auth')->group(function () {
     Route::get('/commands', [DeviceApiController::class, 'commands']);
     Route::post('/rfid-registration', [DeviceApiController::class, 'registerRfid']);
     Route::post('/scans', [DeviceApiController::class, 'scan']);
+    Route::post('/error', [\App\Http\Controllers\DeviceErrorController::class, 'store']);
+    Route::get('/error', [\App\Http\Controllers\DeviceErrorController::class, 'show']);
 });
 
 Route::middleware('auth:sanctum')->group(function () {
@@ -101,8 +103,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::post('/attendance-sessions/{session}/excuse', [AttendanceSessionController::class, 'excuse']);
     Route::post('/attendance-sessions/{session}/unexcuse', [AttendanceSessionController::class, 'unexcuse']);
-    Route::post('/error', [\App\Http\Controllers\DeviceErrorController::class, 'store']);
-    Route::get('/error', [\App\Http\Controllers\DeviceErrorController::class, 'show']);
+    Route::post('/attendance-sessions/{session}/remove-scan', [AttendanceSessionController::class, 'removeScan']);
+
     Route::get('/devices/{device}/error', [\App\Http\Controllers\DeviceErrorController::class, 'status']);
     Route::post('/devices/{device}/clear-error', [\App\Http\Controllers\DeviceErrorController::class, 'clear']);
 });

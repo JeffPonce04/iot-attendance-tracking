@@ -13,6 +13,7 @@
           activeFilter: 'all',
         seenSessionId: null,
         seenScans: new Set(),
+        feedKeys: new Set(),
         tapQueue: [],
         tapTimer: null
     };
@@ -28,8 +29,87 @@
         if (rows.some(row => String(row[value]) === String(current))) select.value = current;
     }
 
-    function showToast(message, type = 'success') {
-        const toast = $('saveToast');
+    function setPageLoading(on) {
+        const layout = document.querySelector('.tracker-layout');
+        const body = $('attendanceTableBody');
+        if (!layout) return;
+        if (on) {
+            if (layout.classList.contains('is-loading')) return;
+            layout.classList.add('is-loading');
+            body.innerHTML = Array.from({ length: 6 }).map(() =>
+                `<tr class="sk-row"><td><span class="sk-avatar sk-shimmer"></span></td>` +
+                `<td><span class="sk-bar sk-shimmer" style="width:70%"></span><span class="sk-bar sk-shimmer" style="width:40%;margin-top:8px"></span></td>` +
+                `<td><span class="sk-bar sk-shimmer" style="width:60px"></span></td>` +
+                `<td><span class="sk-bar sk-shimmer" style="width:70px"></span></td></tr>`
+            ).join('');
+            // Hard cap: never show the skeleton longer than 5 seconds.
+            state.loadTimer = setTimeout(() => setPageLoading(false), 5000);
+        } else {
+            clearTimeout(state.loadTimer);
+             layout.classList.remove('is-loading');
+            layout.classList.add('reveal');
+            setTimeout(() => layout.classList.remove('reveal'), 1200);
+            if (body.querySelector('.sk-row')) {
+                body.innerHTML = '<tr class="empty-row"><td colspan="4"><i class="fa-solid fa-inbox"></i> No records yet.<br>Activate the scanner to begin.</td></tr>';
+            }
+        }
+    }
+
+    function setPageLoadingOld(on, text) {
+        const loader = $('pageLoader');
+        if (!loader) return;
+        if (text && $('pageLoaderText')) $('pageLoaderText').textContent = text;
+        if (on) {
+            loader.hidden = false;
+            loader.classList.remove('done');
+        } else {
+            loader.classList.add('done');
+            setTimeout(() => { loader.hidden = true; }, 300);
+        }
+    }
+
+    // Styled replacement for window.confirm. Returns a Promise<boolean>.
+    function confirmDialog({ title = 'Are you sure?', message = '', confirmText = 'Confirm', cancelText = 'Cancel', tone = 'danger', icon = 'fa-triangle-exclamation' } = {}) {
+        return new Promise(resolve => {
+            const modal = $('confirmModal'), backdrop = $('confirmBackdrop');
+            const okBtn = $('confirmOkBtn'), cancelBtn = $('confirmCancelBtn');
+            if (!modal) { resolve(window.confirm(message)); return; }
+            if (modal.classList.contains('show')) { resolve(false); return; }
+
+            $('confirmTitle').textContent = title;
+            $('confirmMessage').textContent = message;
+            $('confirmOkLabel').textContent = confirmText;
+            cancelBtn.textContent = cancelText;
+            $('confirmIcon').className = `fa-solid ${icon}`;
+            modal.dataset.tone = tone;
+
+            const finish = result => {
+                modal.classList.remove('show');
+                backdrop.classList.remove('show');
+                okBtn.removeEventListener('click', onOk);
+                cancelBtn.removeEventListener('click', onCancel);
+                backdrop.removeEventListener('click', onCancel);
+                document.removeEventListener('keydown', onKey, true);
+                resolve(result);
+            };
+            const onOk = () => finish(true);
+            const onCancel = () => finish(false);
+            const onKey = event => {
+                if (event.key === 'Escape') { event.stopPropagation(); finish(false); }
+            };
+
+            okBtn.addEventListener('click', onOk);
+            cancelBtn.addEventListener('click', onCancel);
+            backdrop.addEventListener('click', onCancel);
+            document.addEventListener('keydown', onKey, true);
+
+            modal.classList.add('show');
+            backdrop.classList.add('show');
+            okBtn.focus();
+        });
+    }
+
+    function showToast(message, type = 'success') {        const toast = $('saveToast');
         if (!toast) { window.alert(message); return; }
         toast.textContent = message;
         toast.className = `save-toast show ${type}`;
@@ -47,7 +127,7 @@
         state.scanMessageTimer = setTimeout(() => box.classList.remove('show', 'success', 'warning'), 5000);
     }
 
-    function showErrorModal(title, message, retryFn) {
+      function showErrorModal(title, message, retryFn, registerFn) {
         const modal = $('errorModal');
         if (!modal) { showScanResult(message, 'warning'); return; }
         // Polling can fail every 2.5 s, so do not stack or rewrite an open modal.
@@ -55,7 +135,10 @@
         $('errorTitle').textContent = title;
         $('errorMessage').textContent = message || 'Please try again.';
         state.errorRetry = retryFn || null;
-        $('errorRetryBtn').style.display = retryFn ? '' : 'none';
+              state.errorRegister = registerFn || null;
+        $('errorRegisterBtn').hidden = !registerFn;
+        $('errorCloseBtn').textContent = registerFn ? 'Cancel' : 'Close';
+        $('errorRetryBtn').style.display = retryFn && !registerFn ? '' : 'none';
         modal.classList.add('show');
         $('errorBackdrop').classList.add('show');
     }
@@ -87,12 +170,33 @@
 
     // Shows the ESP32's pending error. It keeps showing on every poll until Try Again,
     // unless the user closed this same error.
+        // Pulls the card UID out of an "unregistered card" message. Returns null for other errors.
+    // Adjust the word list if your server uses different wording.
+    function unregisteredUid(message) {
+        const text = String(message || '');
+        if (/HTTP \d{3}/.test(text)) return null;
+        if (!/unregistered|not registered|unknown|no student|not found|no active card|no card/i.test(text)) return null;
+        const match = text.match(/\b([0-9A-F]{8,20})\b/i);
+        return match ? match[1].toUpperCase() : null;
+    }
+
+    async function registerUnknownCard(deviceId, uid) {
+        try { await window.apiRequest(`/devices/${deviceId}/clear-error`, { method: 'POST' }); } catch (_) {}
+        location.href = `students.html?register_rfid=${encodeURIComponent(uid)}`;
+    }
+
     function showDeviceError(device) {
         if (!device?.pending_error) return;
         if (state.dismissedErrorAt && state.dismissedErrorAt === device.pending_error_at) return;
         if ($('errorModal')?.classList.contains('show')) return;
         state.shownErrorAt = device.pending_error_at;
-        showErrorModal('RFID scan error', device.pending_error, () => clearDeviceError(device.id));
+              state.errorDeviceId = device.id;
+        const uid = unregisteredUid(device.pending_error);
+        if (uid) {
+            showErrorModal('Unregistered RFID card', `Card ${uid} is not registered to any student. Register it now?`, null, () => registerUnknownCard(device.id, uid));
+        } else {
+            showErrorModal('RFID scan error', device.pending_error, () => clearDeviceError(device.id));
+        }
     }
 
     function localDateString() {        const date = new Date();
@@ -217,7 +321,8 @@
             state.tapTimer = null;
             state.tapQueue = [];
             state.seenSessionId = sessionId;
-            state.seenScans = new Set();
+                state.seenScans = new Set();
+            state.feedKeys = new Set();
             $('tapCard').hidden = true;
             fresh = rows.slice(0, 1);
             rows.forEach(row => state.seenScans.add(key(row)));
@@ -267,18 +372,38 @@ function notAttendedRows() {
         return (summary?.session?.status || state.activeSession?.status) === 'CLOSED';
     }
 
+    function setCount(id, value) {
+        const el = $(id);
+        if (!el) return;
+        cancelAnimationFrame(el._raf);
+        const from = parseInt(el.textContent, 10);
+        if (typeof value !== 'number' || Number.isNaN(from) || from === value) {
+            el.textContent = value;
+            return;
+        }
+        const start = performance.now(), dur = 400;
+        const step = now => {
+            const t = Math.min((now - start) / dur, 1);
+            el.textContent = Math.round(from + (value - from) * (1 - Math.pow(1 - t, 3)));
+            if (t < 1) el._raf = requestAnimationFrame(step);
+        };
+        el._raf = requestAnimationFrame(step);
+        el.classList.remove('bump');
+        void el.offsetWidth;
+        el.classList.add('bump');
+    }
+
     function renderInsights(summary) {
         const students = summary?.students || [];
         const closed = sessionClosed(summary);
         const unscanned = students.filter(row => !row.scanned_at && row.status !== 'EXCUSED').length;
-        $('insTotal').textContent = students.length;
-        $('insAttended').textContent = students.filter(row => row.scanned_at).length;
+               setCount('insTotal', students.length);
+            setCount('insAttended', students.filter(row => row.scanned_at).length);
         // Live count while the scanner runs; becomes 0 once the session is closed.
-        $('insNotYet').textContent = closed ? 0 : unscanned;
-        // Late and Absent are only recorded after the scanner is deactivated.
-        $('insLate').textContent = closed ? students.filter(row => row.status === 'LATE').length : '—';
-        $('insNot').textContent = closed ? unscanned : '—';
-        $('insExcused').textContent = students.filter(row => row.status === 'EXCUSED').length;
+        setCount('insNotYet', closed ? 0 : unscanned);        // Late and Absent are only recorded after the scanner is deactivated.
+              setCount('insLate', closed ? students.filter(row => row.status === 'LATE').length : '—');
+               setCount('insNot', closed ? unscanned : '—');
+               setCount('insExcused', students.filter(row => row.status === 'EXCUSED').length);
         // keep the list live while it is open (the page polls every 2.5 s)
         if ($('notAttModal')?.classList.contains('show')) renderNotAttended();
     }
@@ -343,17 +468,49 @@ function openExcuse(studentId) {
         }
     }
 
-    function renderLiveFeed(summary) {        const rows = (summary?.students || []).filter(row => row.scanned_at).sort((a, b) => new Date(b.scanned_at) - new Date(a.scanned_at));
+    async function removeScan(studentId) {
+        if (state.activeSession?.status !== 'ACTIVE') return;
+        const row = (state.summary?.students || []).find(item => String(item.id) === String(studentId));
+        const name = row?.full_name || 'this student';
+        if (!await confirmDialog({
+            title: 'Remove Scan?',
+            message: `Remove ${name}'s scan? They will need to tap their RFID card again.`,
+            confirmText: 'Remove Scan',
+            icon: 'fa-rotate-left'
+        })) return;
+        try {
+            await window.apiRequest(`/attendance-sessions/${state.activeSession.id}/remove-scan`, {
+                method: 'POST',
+                body: { student_id: Number(studentId) }
+            });
+            await reloadSummary();
+            showToast(`${name}'s scan was removed. They can scan again.`);
+        } catch (error) {
+            showToast(error.message, 'error');
+        }
+    }
+
+    function renderLiveFeed(summary) {     const rows = (summary?.students || []).filter(row => row.scanned_at).sort((a, b) => new Date(b.scanned_at) - new Date(a.scanned_at));
         $('recordCount').textContent = `${rows.length} Scan${rows.length === 1 ? '' : 's'}`;
         showNewScans(rows, summary?.session?.id);        if (!rows.length) {
             $('attendanceTableBody').innerHTML = '<tr class="empty-row"><td colspan="4"><i class="fa-solid fa-inbox"></i> No accepted RFID scans have been recorded for this session.</td></tr>';
             return;
         }
-               $('attendanceTableBody').innerHTML = rows.map(row => {
+             let animIdx = 0;
+        $('attendanceTableBody').innerHTML = rows.map(row => {
+            const fk = `${row.id}|${row.scanned_at}`;
+            const isNew = !state.feedKeys.has(fk);
+            state.feedKeys.add(fk);
+            const delay = isNew ? (animIdx++) * 60 : 0;
             const status = row.status || 'PENDING';
             const badge = status === 'PRESENT' || status === 'RECORDED' ? 'present' : status === 'LATE' ? 'late' : 'absent';
             const time = new Date(row.scanned_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-return `<tr><td>${avatar(row)}</td><td class="student-name">${escapeHtml(row.full_name)}<br><span class="student-id">${escapeHtml(row.student_id)}</span></td><td>${escapeHtml(time)}</td><td><span class="status-badge ${badge}">${escapeHtml(status)}</span></td></tr>`;        }).join('');
+const removeBtn = state.activeSession?.status === 'ACTIVE'
+    ? `<button type="button" class="feed-remove" data-remove="${escapeHtml(row.id)}" title="Remove this scan so the student can scan again"><i class="fa-solid fa-rotate-left"></i> Remove</button>`
+    : '';
+return `<tr class="${isNew ? 'row-new' : ''}" style="--d:${delay}ms"><td>${avatar(row)}</td><td class="student-name">
+
+${escapeHtml(row.full_name)}<br><span class="student-id">${escapeHtml(row.student_id)}</span></td><td>${escapeHtml(time)}</td><td class="status-cell"><span class="status-badge ${badge}">${escapeHtml(status)}</span>${removeBtn}</td></tr>`;       }).join('');
         const first = $('attendanceTableBody').querySelector('tr');
         first?.classList.add('row-highlight');
         setTimeout(() => first?.classList.remove('row-highlight'), 1200);
@@ -436,7 +593,7 @@ return `<tr><td>${avatar(row)}</td><td class="student-name">${escapeHtml(row.ful
             $('scannerInstruction').textContent = `${state.activeSession.subject?.name || ''} · ${state.activeSession.section?.name || ''}\n${online ? 'ESP32 online' : `ESP32 last seen: ${lastSeen}`}`;
             $('scannerStatusBadge').classList.toggle('offline', !online);
             $('scannerStatusText').textContent = online ? 'Scanner Active – Ready to Scan' : 'Scanner Offline – Check ESP32';
-             await checkDeviceError(state.activeSession.device_id);              } catch (error) {
+           checkDeviceError(state.activeSession.device_id);             } catch (error) {
             showScanResult(`Unable to refresh attendance data: ${error.message}`, 'warning');
             showErrorModal('Connection problem', `Unable to refresh attendance data: ${error.message}`, refreshLiveData);        }
     }
@@ -484,7 +641,14 @@ return `<tr><td>${avatar(row)}</td><td class="student-name">${escapeHtml(row.ful
 
     window.toggleScanner = async function () {
         if (state.activeSession?.status === 'ACTIVE') {
-            if (!window.confirm('Deactivate the scanner and close this attendance session? Unscanned eligible students will be marked absent.')) return;
+            const ok = await confirmDialog({
+                title: 'Deactivate scanner?',
+                message: 'This will close the attendance session. Unscanned eligible students will be marked absent.',
+                confirmText: 'Deactivate',
+                icon: 'fa-circle-stop'
+            });
+            if (!ok) return;
+            
             try { await closeActiveSession(); }
             catch (error) { showScanResult(error.message, 'warning'); }
             return;
@@ -517,7 +681,8 @@ return `<tr><td>${avatar(row)}</td><td class="student-name">${escapeHtml(row.ful
             return;
         }
 
-        $('activateBtn').disabled = true;
+             $('activateBtn').disabled = true;
+        $('activateBtn').innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Activating…';
         try {
             const created = await window.apiRequest('/attendance-sessions', { method: 'POST', body: payload });
             const activated = await window.apiRequest(`/attendance-sessions/${created.session.id}/activate`, { method: 'POST' });
@@ -535,11 +700,12 @@ return `<tr><td>${avatar(row)}</td><td class="student-name">${escapeHtml(row.ful
             showErrorModal('Could not activate scanner', error.message, () => window.toggleScanner());
         } finally {
             $('activateBtn').disabled = false;
+            if (state.activeSession?.status !== 'ACTIVE') setScannerUi(false);
         }
     };
 
-    async function loadExistingActiveSession() {
-        const result = await window.apiRequest('/attendance-sessions?status=ACTIVE');
+       async function loadExistingActiveSession(prefetched) {
+           const result = prefetched ? await prefetched : await window.apiRequest('/attendance-sessions?status=ACTIVE');
         const session = (result.data || [])[0];
         if (!session) return;
         state.activeSession = session;
@@ -576,8 +742,14 @@ return `<tr><td>${avatar(row)}</td><td class="student-name">${escapeHtml(row.ful
         });
         $('doneBtn')?.addEventListener('click', async () => {
             if (state.activeSession?.status === 'ACTIVE') {
-                if (!window.confirm('Close this session and generate absent records for eligible students?')) return;
-                try { await closeActiveSession(); }
+                const ok = await confirmDialog({
+                    title: 'Close this session?',
+                    message: 'Absent records will be generated for eligible students who have not scanned.',
+                    confirmText: 'Close Session',
+                    tone: 'primary',
+                    icon: 'fa-flag-checkered'
+                });
+                if (!ok) return;                try { await closeActiveSession(); }
                 catch (error) { showToast(error.message, 'error'); return; }
             }
             if (state.activeSession?.id && !state.summary) {
@@ -618,11 +790,26 @@ return `<tr><td>${avatar(row)}</td><td class="student-name">${escapeHtml(row.ful
             hideErrorModal();
             if (retry) retry();
         });
-        const dismissError = () => { state.dismissedErrorAt = state.shownErrorAt; hideErrorModal(); };
+               const dismissError = () => {
+            state.dismissedErrorAt = state.shownErrorAt;
+            const wasUnregistered = Boolean(state.errorRegister);
+            hideErrorModal();
+            // Cancel on an unregistered card also turns the ESP32's red LED off.
+            if (wasUnregistered && state.errorDeviceId) clearDeviceError(state.errorDeviceId);
+        };
+        $('errorRegisterBtn')?.addEventListener('click', () => {
+            const register = state.errorRegister;
+            hideErrorModal();
+            if (register) register();
+        });
         $('errorCloseBtn')?.addEventListener('click', dismissError);
         $('errorBackdrop')?.addEventListener('click', dismissError);
         $('insNotBtn')?.addEventListener('click', openNotAttended);
-        $('insNotYetBtn')?.addEventListener('click', openNotAttended);        $('notAttBody')?.addEventListener('click', event => {
+        $('insNotYetBtn')?.addEventListener('click', openNotAttended);
+        $('attendanceTableBody')?.addEventListener('click', event => {
+            const removeBtn = event.target.closest('[data-remove]');
+            if (removeBtn) removeScan(removeBtn.dataset.remove);
+        });       $('notAttBody')?.addEventListener('click', event => {
             const excuseBtn = event.target.closest('[data-excuse]');
             const undoBtn = event.target.closest('[data-undo]');
             if (excuseBtn) openExcuse(excuseBtn.dataset.excuse);
@@ -652,12 +839,19 @@ return `<tr><td>${avatar(row)}</td><td class="student-name">${escapeHtml(row.ful
             if (event.key === 'Escape' && $('summaryCard').classList.contains('show')) hideSummary();
         });
 
+        setPageLoading(true);
+        // Start the active-session request now, in parallel with the reference data.
+        const sessionReq = window.apiRequest('/attendance-sessions?status=ACTIVE');
+        sessionReq.catch(() => {});
         try {
             await loadReferences();
-            await loadExistingActiveSession();
+            setPageLoading(true, 'Checking for active session…');
+            await loadExistingActiveSession(sessionReq);
         } catch (error) {
             showScanResult(error.message, 'warning');
             showErrorModal('Could not load tracking data', error.message, () => location.reload());
+        } finally {
+            setPageLoading(false);
         }
     });
 })();

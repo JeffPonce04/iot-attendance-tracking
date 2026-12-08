@@ -768,5 +768,13 @@
 
         try { await loadReferences(); }
         catch (error) { showToast(error.message, 'error'); }
+
+        // Coming from Live Tracking with an unregistered card: open the Add Student form.
+        const uid = new URLSearchParams(location.search).get('register_rfid');
+        if (uid) {
+            history.replaceState(null, '', location.pathname);
+            openStudentModal(null);
+            showToast(`Card ${uid} is not registered. Fill in the student details, then tap Scan Tag and tap the card.`, 'warning');
+        }
     });
 })();
