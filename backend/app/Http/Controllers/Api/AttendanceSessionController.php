@@ -139,6 +139,74 @@ class AttendanceSessionController extends Controller
 
 
 
+    public function excuse(Request $request, AttendanceSession $session)
+    {
+        $data = $request->validate([
+            'student_id' => ['required', 'integer', 'exists:students,id'],
+            'reason' => ['required', 'string', 'max:500'],
+        ]);
+
+        if ($session->status === 'DRAFT') {
+            return response()->json(['message' => 'Activate the session before excusing students.'], 422);
+        }
+        if (!$this->eligibleStudentsQuery($session)->whereKey($data['student_id'])->exists()) {
+            return response()->json(['message' => 'This student is not part of this session.'], 422);
+        }
+
+        $key = [
+            'session_id' => $session->id,
+            'student_id' => $data['student_id'],
+            'attendance_type' => $session->attendance_type,
+        ];
+        $existing = AttendanceRecord::where($key)->first();
+        if ($existing && in_array($existing->status, ['PRESENT', 'LATE', 'RECORDED'], true)) {
+            return response()->json(['message' => 'This student already has a scan, so they cannot be excused.'], 422);
+        }
+
+        AttendanceRecord::updateOrCreate($key, [
+            'rfid_card_id' => null,
+            'scanned_at' => null,
+            'status' => 'EXCUSED',
+            'excuse_reason' => trim($data['reason']),
+            'excused_at' => now(),
+            'device_id' => $session->device_id,
+            'scan_reference' => 'EXCUSED-' . $session->id . '-' . $data['student_id'] . '-' . $session->attendance_type,
+        ]);
+
+        return response()->json(['message' => 'Student excused.', 'summary' => $this->summaryData($session)]);
+    }
+
+    public function unexcuse(Request $request, AttendanceSession $session)
+    {
+        $data = $request->validate(['student_id' => ['required', 'integer', 'exists:students,id']]);
+
+        $record = AttendanceRecord::where([
+            'session_id' => $session->id,
+            'student_id' => $data['student_id'],
+            'attendance_type' => $session->attendance_type,
+            'status' => 'EXCUSED',
+        ])->first();
+
+        if (!$record) {
+            return response()->json(['message' => 'This student is not excused.'], 422);
+        }
+
+        if ($session->status === 'CLOSED') {
+            // Closed session: go back to absent.
+            $record->update([
+                'status' => 'ABSENT',
+                'excuse_reason' => null,
+                'excused_at' => null,
+                'scan_reference' => 'ABSENT-' . $session->id . '-' . $data['student_id'] . '-' . $session->attendance_type,
+            ]);
+        } else {
+            // Active session: go back to pending (no record).
+            $record->delete();
+        }
+
+        return response()->json(['message' => 'Excuse removed.', 'summary' => $this->summaryData($session)]);
+    }
+
     private function eligibleStudentsQuery(AttendanceSession $session)
     {
         $query = Student::where('section_id', $session->section_id)
@@ -192,8 +260,10 @@ class AttendanceSessionController extends Controller
         $rows = $eligible->map(function ($student) use ($records, $session) {
             $record = $records->get($student->id);
             return [
+                'id' => $student->id,
                 'student_id' => $student->student_id,
                 'full_name' => $student->full_name,
+                'excuse_reason' => $record?->excuse_reason,
                 'photo_url' => $student->photo_url,
                 'status' => $record?->status ?? ($session->status === 'CLOSED' ? 'ABSENT' : 'PENDING'),
                 'scanned_at' => $record?->scanned_at?->toDateTimeString(),
@@ -210,6 +280,7 @@ class AttendanceSessionController extends Controller
         $lateCount = $isTimeOut ? 0 : $rows->where('status', 'LATE')->count();
         $absentCount = $rows->where('status', 'ABSENT')->count();
         $pendingCount = $rows->where('status', 'PENDING')->count();
+        $excusedCount = $rows->where('status', 'EXCUSED')->count();
         $attendedCount = $presentCount + $lateCount;
 
         return [
@@ -221,6 +292,7 @@ class AttendanceSessionController extends Controller
             'late' => $lateCount,
             'absent' => $absentCount,
             'pending' => $pendingCount,
+            'excused' => $excusedCount,
             'recorded' => $isTimeOut ? $presentCount : $attendedCount,
             'attendance_percentage' => $rows->count() ? round(($attendedCount / $rows->count()) * 100, 1) : 0,
             'students' => $rows,

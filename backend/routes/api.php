@@ -31,6 +31,9 @@ Route::prefix('device')->middleware('device.auth')->group(function () {
 });
 
 Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/devices/{device}/rfid-capture', [DeviceCommandController::class, 'capture']);
+    Route::get('/device-commands/{command}', [DeviceCommandController::class, 'show']);
+    Route::post('/device-commands/{command}/cancel', [DeviceCommandController::class, 'cancel']);
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::patch('/auth/profile', [AuthController::class, 'updateProfile']);
@@ -72,6 +75,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/students/{student}/rfid-registration', [StudentController::class, 'startRfidRegistration']);
     Route::post('/students/{student}/photo', [StudentController::class, 'uploadPhoto']);
     Route::get('/device-commands/{command}', [DeviceCommandController::class, 'show']);
+    Route::post('/device-commands/{command}/cancel', [DeviceCommandController::class, 'cancel']);
     Route::patch('/rfid-cards/{card}/status', [RfidCardController::class, 'updateStatus']);
 
     Route::get('/devices', [DeviceController::class, 'index']);
@@ -94,4 +98,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index']);
     Route::get('/reports/attendance.xlsx', [ReportController::class, 'excel']);
     Route::get('/reports/attendance.pdf', [ReportController::class, 'pdf']);
+
+    Route::post('/attendance-sessions/{session}/excuse', [AttendanceSessionController::class, 'excuse']);
+    Route::post('/attendance-sessions/{session}/unexcuse', [AttendanceSessionController::class, 'unexcuse']);
+    Route::post('/error', [\App\Http\Controllers\DeviceErrorController::class, 'store']);
+    Route::get('/error', [\App\Http\Controllers\DeviceErrorController::class, 'show']);
+    Route::get('/devices/{device}/error', [\App\Http\Controllers\DeviceErrorController::class, 'status']);
+    Route::post('/devices/{device}/clear-error', [\App\Http\Controllers\DeviceErrorController::class, 'clear']);
 });

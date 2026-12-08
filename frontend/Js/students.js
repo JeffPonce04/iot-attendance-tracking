@@ -11,9 +11,10 @@
         currentSubject: null,
         editingStudent: null,
         rfidStudentId: null,
-        pendingRfidRegistration: false,
+        keepOpenAfterSave: false,
         registrationTimer: null,
-        registeredUid: null
+        registrationCommandId: null,
+        registeredUid: ''
     };
 
     const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -25,7 +26,7 @@
         if (!toast) {
             toast = document.createElement('div');
             toast.id = 'studentToast';
-            toast.style.cssText = 'position:fixed;right:24px;bottom:24px;z-index:9999;padding:12px 18px;border-radius:8px;background:#18181b;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.18);max-width:360px;font-size:.9rem;';
+            toast.style.cssText = 'position:fixed;right:24px;bottom:24px;z-index:99999;padding:12px 18px;border-radius:8px;background:#18181b;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.18);max-width:360px;font-size:.9rem;';
             document.body.appendChild(toast);
         }
         toast.textContent = message;
@@ -52,17 +53,9 @@
         return $('studentsYearLevelFilter')?.value || '';
     }
 
-    function populateMonthFilter() {
-        const select = $('logMonthSelect');
-        if (!select) return;
-        const current = new Date().getMonth() + 1;
-        select.innerHTML = Array.from({ length: 12 }, (_, index) => {
-            const month = index + 1;
-            const label = new Date(2000, index, 1).toLocaleString(undefined, { month: 'long' });
-            return `<option value="${month}">${label}</option>`;
-        }).join('');
-        select.value = String(current);
-    }
+     // Month filter removed as requested
+
+    const deviceLabel = row => `${row.name} (${row.device_code})${row.is_online ? '' : ' – offline'}`;
 
     async function loadReferences() {
         const [academic, students, deviceResult] = await Promise.all([
@@ -82,7 +75,7 @@
         setOptions($('newSectionYearLevel'), (academic.yearLevels || []).filter(row => row.status === 'ACTIVE'), row => row.name);
         setOptions($('newSectionAcademicYear'), years.filter(row => row.status === 'ACTIVE'), row => row.name);
         setOptions($('newSubjectTeacher'), (academic.teachers || []).filter(row => row.status === 'ACTIVE'), row => row.full_name, 'id', '— No teacher assigned —');
-        setOptions($('rfidDeviceSelect'), state.devices.filter(row => row.is_enabled), row => `${row.name} (${row.device_code})`);
+        setOptions($('rfidDeviceSelect'), state.devices.filter(row => row.is_enabled), deviceLabel);
 
         renderSections();
     }
@@ -192,13 +185,20 @@
         }
     };
 
-    window.switchTab = function (tab) {
+       window.switchTab = function (tab) {
         $('tabStudentsBtn').classList.toggle('active', tab === 'students');
         $('tabLogsBtn').classList.toggle('active', tab === 'logs');
         $('tabContentStudents').classList.toggle('hidden', tab !== 'students');
         $('tabContentStudents').classList.toggle('active', tab === 'students');
         $('tabContentLogs').classList.toggle('hidden', tab !== 'logs');
         $('tabContentLogs').classList.toggle('active', tab === 'logs');
+        
+        // Hide search bar on logs tab
+        const searchWrapper = $('studentListSearchWrapper');
+        if (searchWrapper) {
+            searchWrapper.style.display = (tab === 'students') ? 'flex' : 'none';
+        }
+        
         if (tab === 'students') renderStudentsTable();
         if (tab === 'logs') renderAttendanceLogs();
     };
@@ -228,24 +228,50 @@
         tbody.innerHTML = students.map(student => {
             const active = student.enrollment_status === 'ACTIVE';
             const rfid = student.active_rfid_card?.uid || 'Not registered';
+            const photoUrl = student.profile_photo_url || student.photo_url || 'https://ui-avatars.com/api/?name=' + encodeURIComponent(student.full_name) + '&background=random&color=fff&rounded=true';
+            
             return `<tr>
+                <td class="col-photo">
+                    <div class="stu-avatar">
+                        <img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(student.full_name)}" onerror="this.onerror=null; this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(student.full_name)}&background=random&color=fff&rounded=true';">
+                    </div>
+                </td>
                 <td>${escapeHtml(student.student_id)}</td>
                 <td>${escapeHtml(student.full_name)}</td>
                 <td>${escapeHtml(student.gender || '—')}</td>
-                <td style="font-family:monospace;font-weight:600;">${escapeHtml(rfid)}</td>
+                <td><span class="rfid-chip ${!student.active_rfid_card ? 'empty' : ''}">${escapeHtml(rfid)}</span></td>
                 <td>${Number(student.attendance_records_count || 0)}</td>
                 <td>${Number(student.absent_count || 0)}</td>
                 <td>${Number(student.time_out_count || 0)}</td>
-                <td><span style="color:${active ? 'var(--c-success)' : 'var(--c-danger)'};font-weight:600;font-size:.85rem;">${active ? 'Active' : 'Inactive'}</span></td>
-                <td><button type="button" class="btn-outline" data-edit-student="${student.id}" style="padding:6px 9px;">Edit</button>
-                    ${student.active_rfid_card ? `<button type="button" class="btn-outline" data-deactivate-card="${student.active_rfid_card.id}" style="padding:6px 9px;margin-top:4px;">Deactivate RFID</button>` : ''}
-                    ${active ? `<button type="button" class="btn-outline" data-archive-student="${student.id}" style="padding:6px 9px;margin-top:4px;">Deactivate Student</button>` : ''}
+                <td><span class="status-pill ${active ? 'active' : 'inactive'}">${active ? 'Active' : 'Inactive'}</span></td>
+                              <td>
+                    <div class="row-actions">
+                        <button type="butt  on" class="icon-action" data-edit-student="${student.id}" title="Edit Student"><i class="fa-solid fa-pen"></i></button>
+                        ${!student.active_rfid_card ? `<button type="button" class="icon-action attention" data-scan-rfid="${student.id}" title="Scan RFID"><i class="fa-solid fa-wifi"></i></button>` : ''}                        ${student.active_rfid_card ? `<button type="button" class="icon-action warn" data-deactivate-card="${student.active_rfid_card.id}" title="Deactivate RFID"><i class="fa-solid fa-id-card"></i></button>` : ''}
+                        ${active ? `<button type="button" class="icon-action danger" data-archive-student="${student.id}" title="Deactivate Student"><i class="fa-solid fa-user-slash"></i></button>` : ''}
+                    </div>
                 </td>
             </tr>`;
         }).join('');
-        tbody.querySelectorAll('[data-edit-student]').forEach(button => button.addEventListener('click', () => {
+              tbody.querySelectorAll('[data-edit-student]').forEach(button => button.addEventListener('click', () => {
             const student = state.sectionStudents.find(row => Number(row.id) === Number(button.dataset.editStudent));
             if (student) openStudentModal(student);
+        }));
+        tbody.querySelectorAll('[data-scan-rfid]').forEach(button => button.addEventListener('click', async () => {
+            const student = state.sectionStudents.find(row => Number(row.id) === Number(button.dataset.scanRfid));
+            if (student) {
+                state.rfidStudentId = student.id;
+                state.editingStudent = student;
+                await window.openRfidModal();
+            }
+        }));
+        tbody.querySelectorAll('[data-scan-rfid]').forEach(button => button.addEventListener('click', async () => {
+            const student = state.sectionStudents.find(row => Number(row.id) === Number(button.dataset.scanRfid));
+            if (student) {
+                state.rfidStudentId = student.id;
+                state.editingStudent = student;
+                await window.openRfidModal();
+            }
         }));
         tbody.querySelectorAll('[data-deactivate-card]').forEach(button => button.addEventListener('click', async () => {
             const reason = window.prompt('Reason for deactivating this RFID card:');
@@ -292,7 +318,14 @@
             tbody.innerHTML = rows.map(record => {
                 const status = record.status || '—';
                 const badge = status === 'PRESENT' || status === 'RECORDED' ? 'success' : status === 'LATE' ? 'warning' : 'danger';
-                const date = record.session?.session_date || selectedDate;
+                
+                // Format Date properly instead of raw ISO string
+                let date = selectedDate;
+                const rawDate = record.session?.session_date || record.scanned_at;
+                if (rawDate) {
+                    date = new Date(rawDate).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+                }
+                
                 const time = record.scanned_at ? new Date(record.scanned_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—';
                 return `<tr><td>${escapeHtml(record.student?.student_id)}</td><td>${escapeHtml(record.student?.full_name)}</td><td>${escapeHtml(date)}</td><td style="font-weight:600;">${escapeHtml(time)}</td><td><span class="badge ${badge}">${escapeHtml(status)}</span></td></tr>`;
             }).join('');
@@ -319,17 +352,26 @@
         }
     };
 
+    function setStudentModalMode(student) {
+        $('addStudentModal').querySelector('.modal-header h2').textContent = student ? 'Update Student Record' : 'Enroll New Student';
+        $('newStudentId').readOnly = Boolean(student);
+    }
+
     function fillStudentForm(student = null) {
         const form = $('studentForm');
         form?.reset();
         state.editingStudent = student;
-        $('addStudentModal').querySelector('.modal-header h2').textContent = student ? 'Update Student Record' : 'Enroll New Student';
+        state.registeredUid = '';
+        setStudentModalMode(student);
         $('newStudentId').value = student?.student_id || '';
-        $('newStudentId').readOnly = Boolean(student);
         $('newStudentName').value = student?.full_name || '';
         $('newStudentGender').value = student?.gender || 'Male';
         $('newStudentRfid').value = student?.active_rfid_card?.uid || '';
-
+        $('newStudentPhotoPreview').innerHTML = student?.photo_url
+            ? `<img src="${escapeHtml(student.photo_url)}" alt="Student photo" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;">`
+            : '<i class="fa-solid fa-user"></i>';
+        $('newStudentPhotoRemove').hidden = true;
+        $('newStudentPhotoMsg').textContent = '';
         const yearLevels = state.academic.yearLevels.filter(row => row.status === 'ACTIVE');
         const sections = state.academic.sections.filter(row => row.status === 'ACTIVE');
         setOptions($('newStudentYearLevel'), yearLevels, row => row.name);
@@ -342,7 +384,6 @@
             $('newStudentSection').value = state.currentSection.id;
         }
         refreshStudentSubjects(student?.subjects?.map(subject => String(subject.id)) || (state.currentSubject ? [String(state.currentSubject.id)] : []));
-        state.pendingRfidRegistration = false;
         state.rfidStudentId = student?.id || null;
         openModal('addStudentModal');
     }
@@ -357,8 +398,14 @@
 
     function openStudentModal(student) { fillStudentForm(student); }
 
+    // Saves (creates or updates) the student shown in the modal.
+    // When state.keepOpenAfterSave is true (Scan Tag on a new student) the modal
+    // stays open and switches to "update" mode so Save Student will not duplicate it.
     window.addNewStudent = async function (event) {
-        event.preventDefault();
+        event?.preventDefault?.();
+        const keepOpen = state.keepOpenAfterSave === true;
+        state.keepOpenAfterSave = false;
+
         const selectedSubjects = Array.from($('newStudentSubjects').selectedOptions).map(option => Number(option.value));
         const payload = {
             student_id: $('newStudentId').value.trim(),
@@ -371,7 +418,7 @@
         };
         if (!payload.student_id || !payload.full_name || !payload.year_level_id || !payload.section_id) {
             showToast('Complete the student ID, name, year level and section.', 'warning');
-            return;
+            return null;
         }
 
         const submit = $('studentForm').querySelector('[type="submit"]');
@@ -379,115 +426,262 @@
         submit.disabled = true;
         submit.textContent = 'Saving...';
         try {
-            let student;
-            if (state.editingStudent) {
-                const result = await window.apiRequest(`/students/${state.editingStudent.id}`, { method: 'PUT', body: payload });
-                student = result.student;
-            } else {
-                const result = await window.apiRequest('/students', { method: 'POST', body: payload });
-                student = result.student;
+            const wasEditing = Boolean(state.editingStudent);
+            const result = wasEditing
+                ? await window.apiRequest(`/students/${state.editingStudent.id}`, { method: 'PUT', body: payload })
+                : await window.apiRequest('/students', { method: 'POST', body: payload });
+                     const student = result.student;
+
+            // Upload the photo after saving, because the student ID is needed
+            let photoError = '';
+            const photo = $('newStudentPhoto')?.files[0];
+            if (photo) {
+                try {
+                    const formData = new FormData();
+                    formData.append('photo', photo);
+                    const uploaded = await window.apiUpload(`/students/${student.id}/photo`, formData);
+                    student.photo_url = uploaded.student.photo_url;
+                    $('newStudentPhoto').value = '';
+                } catch (error) {
+                    photoError = error.message;
+                }
             }
-            window.closeModal('addStudentModal');
-            showToast(state.editingStudent ? 'Student record updated.' : 'Student record saved to MySQL.');
-            const shouldRegister = state.pendingRfidRegistration;
-            state.editingStudent = null;
-            await loadStudentsForSection();
-            if (shouldRegister && student?.id) {
+
+            if (keepOpen) {
+                state.editingStudent = student;
                 state.rfidStudentId = student.id;
-                await startRfidRegistration(student.id);
+                setStudentModalMode(student);
+            } else {
+                window.closeModal('addStudentModal');
+                state.editingStudent = null;
             }
+            if (photoError) {
+                showToast(`Student saved, but the photo failed: ${photoError}`, 'error');
+            } else {
+            if (photoError) {
+                showToast(`Student saved, but the photo failed: ${photoError}`, 'error');
+            } else {
+                showToast(wasEditing ? 'Student record updated.' : 'Student record saved to MySQL.');
+            }
+            }
+            try { await loadStudentsForSection(); } catch (_) { /* list refresh is non-critical */ }
+            return student;
         } catch (error) {
             showToast(error.message, 'error');
+            return null;
         } finally {
             submit.disabled = false;
             submit.textContent = oldText;
         }
     };
 
+    // ---------------- RFID registration ----------------
     async function loadDevices() {
         const result = await window.apiRequest('/devices');
         state.devices = result.devices || [];
-        setOptions($('rfidDeviceSelect'), state.devices.filter(device => device.is_enabled), row => `${row.name} (${row.device_code})`);
+        setOptions($('rfidDeviceSelect'), state.devices.filter(device => device.is_enabled), deviceLabel);
     }
 
-    function setRfidState(active) {
-        $('rfidWaitingState').classList.toggle('active', active === 'waiting');
-        $('rfidLoadingState').classList.toggle('active', active === 'loading');
-        $('rfidSuccessState').classList.toggle('active', active === 'success');
+    // active: 'waiting' | 'loading' | 'success'
+    function setRfidState(active, title, text) {
+        ['waiting', 'loading', 'success'].forEach(name => {
+            $(`rfid${name[0].toUpperCase()}${name.slice(1)}State`)?.classList.toggle('active', name === active);
+        });
+        const panel = $(`rfid${active[0].toUpperCase()}${active.slice(1)}State`);
+        if (!panel) return;
+        const heading = panel.querySelector('h2');
+        if (title && heading) heading.textContent = title;
+        const paragraph = panel.querySelector('p:not(.scanned-tag-text)');
+        if (text !== undefined && paragraph) paragraph.textContent = text;
     }
 
+    function stopRegistrationPolling() {
+        clearInterval(state.registrationTimer);
+        state.registrationTimer = null;
+    }
+
+    // Cancels a still-pending command so the ESP32 leaves registration mode.
+    async function cancelRegistration() {
+        stopRegistrationPolling();
+        const id = state.registrationCommandId;
+        state.registrationCommandId = null;
+        if (!id) return;
+        try { await window.apiRequest(`/device-commands/${id}/cancel`, { method: 'POST' }); }
+        catch (_) { /* already finished or expired */ }
+    }
+
+    // Scan Tag button: save the student first if needed, then open the modal.
     window.openRfidModal = async function () {
-        if (!state.rfidStudentId) {
-            state.pendingRfidRegistration = true;
-            showToast('Save the student record first. The system will then request a real RFID scan.', 'warning');
+        const button = $('startRfidRegistrationBtn');
+        if (button?.disabled) return;
+
+        if (state.editingStudent?.active_rfid_card) {
+            showToast('This student already has an active RFID card. Use "Deactivate RFID" first to replace it.', 'warning');
             return;
         }
-        await startRfidRegistration(state.rfidStudentId);
+
+        if (button) button.disabled = true;
+        try {
+            if (!state.rfidStudentId) {
+                state.keepOpenAfterSave = true;
+                await window.addNewStudent({ preventDefault() {} });
+                state.keepOpenAfterSave = false;
+            }
+            if (!state.rfidStudentId) return;   // saving failed; the toast already explained why
+            await startRfidRegistration(state.rfidStudentId);
+        } finally {
+            if (button) button.disabled = false;
+        }
     };
 
     async function startRfidRegistration(studentId) {
         try {
+            await cancelRegistration();
             await loadDevices();
-            if (!$('rfidDeviceSelect').value) throw new Error('No enabled ESP32 device is registered. Add or enable a device first.');
+
+            const select = $('rfidDeviceSelect');
+            if (!select.value) {
+                const enabled = state.devices.filter(device => device.is_enabled);
+                const pick = enabled.find(device => device.is_online) || enabled[0];
+                if (pick) select.value = String(pick.id);
+            }
+            if (!select.value) throw new Error('No enabled ESP32 device is registered. Add or enable a device first.');
+            const device = state.devices.find(row => String(row.id) === select.value);
+
             window.openModal('rfidScanModal');
-            setRfidState('waiting');
-            $('rfidRegistrationMessage').textContent = 'Waiting for the ESP32 to enter RFID registration mode...';
+            state.registeredUid = '';
             $('scannedTagDisplay').textContent = '';
+            setRfidState('loading', 'Connecting to scanner...', 'Sending registration mode to the ESP32.');
+            $('rfidRegistrationMessage').textContent = device && !device.is_online
+                ? `${device.name} looks offline. Check its power and Wi-Fi; it will start as soon as it reconnects.`
+                : '';
+
             const result = await window.apiRequest(`/students/${studentId}/rfid-registration`, {
-                method: 'POST', body: { device_id: Number($('rfidDeviceSelect').value) }
+                method: 'POST', body: { device_id: Number(select.value) }
             });
-            $('rfidRegistrationMessage').textContent = result.message || 'Tap the physical RFID card on the reader.';
-            setRfidState('loading');
             state.rfidStudentId = studentId;
-            clearInterval(state.registrationTimer);
-            state.registrationTimer = setInterval(() => pollRegistrationCommand(result.command.id), 1500);
+            state.registrationCommandId = result.command.id;
+            const commandId = result.command.id;
+            state.registrationTimer = setInterval(() => pollRegistrationCommand(commandId), 1000);
         } catch (error) {
             showToast(error.message, 'error');
             $('rfidRegistrationMessage').textContent = error.message;
-            setRfidState('waiting');
+            setRfidState('waiting', 'Registration not started', 'Close this window and try Scan Tag again.');
         }
     }
 
     async function pollRegistrationCommand(commandId) {
+        if (state.registrationCommandId !== commandId) return;
         try {
             const response = await window.apiRequest(`/device-commands/${commandId}`);
+            if (state.registrationCommandId !== commandId) return;
             const command = response.command;
-            if (command.status === 'COMPLETED') {
-                clearInterval(state.registrationTimer);
-                state.registrationTimer = null;
+
+            if (command.status === 'DELIVERED') {
+                setRfidState('waiting', 'Scanner Ready', "The ESP32 is ready. Tap the student's RFID card on the reader now.");
+                $('rfidRegistrationMessage').textContent = 'ESP32 is in registration mode.';
+            } else if (command.status === 'COMPLETED') {
+                stopRegistrationPolling();
+                state.registrationCommandId = null;
                 state.registeredUid = command.result?.uid || '';
                 $('scannedTagDisplay').textContent = state.registeredUid || 'Registered';
-                $('rfidRegistrationMessage').textContent = 'The physical RFID UID has been registered and saved to the database.';
-                setRfidState('success');
+                $('newStudentRfid').value = state.registeredUid;
+                if (state.editingStudent) {
+                    state.editingStudent.active_rfid_card = { id: command.result?.rfid_card_id, uid: state.registeredUid, status: 'ACTIVE' };
+                }
+                $('rfidRegistrationMessage').textContent = 'The RFID UID was read from the card and saved to the database.';
+                setRfidState('success', 'Tag Scanned!');
                 showToast('RFID card registered successfully.');
-                await loadStudentsForSection();
+                try { await loadStudentsForSection(); } catch (_) { /* non-critical */ }
             } else if (['FAILED', 'EXPIRED', 'CANCELLED'].includes(command.status)) {
-                clearInterval(state.registrationTimer);
-                state.registrationTimer = null;
-                setRfidState('waiting');
-                $('rfidRegistrationMessage').textContent = command.result?.message || `RFID registration ${command.status.toLowerCase()}. Start again if needed.`;
+                stopRegistrationPolling();
+                state.registrationCommandId = null;
+                const reason = command.result?.message || `RFID registration ${command.status.toLowerCase()}.`;
+                $('rfidRegistrationMessage').textContent = reason;
+                setRfidState('waiting', 'Registration stopped', 'Close this window and try Scan Tag again.');
             }
         } catch (error) {
-            clearInterval(state.registrationTimer);
-            state.registrationTimer = null;
-            setRfidState('waiting');
+            stopRegistrationPolling();
+            state.registrationCommandId = null;
             $('rfidRegistrationMessage').textContent = error.message;
+            setRfidState('waiting', 'Registration stopped', 'Close this window and try Scan Tag again.');
         }
     }
 
     window.closeRfidModal = function () {
-        clearInterval(state.registrationTimer);
-        state.registrationTimer = null;
+        cancelRegistration();
         window.closeModal('rfidScanModal');
     };
 
     window.applyRfidTag = function () {
         if (state.registeredUid) $('newStudentRfid').value = state.registeredUid;
-        window.closeRfidModal();
+        stopRegistrationPolling();
+        state.registrationCommandId = null;
+        window.closeModal('rfidScanModal');
     };
 
     document.addEventListener('DOMContentLoaded', async () => {
-        populateMonthFilter();
+        
+        $('studentSearchInput')?.addEventListener('input', (e) => {
+            const term = e.target.value.toLowerCase();
+            const rows = $('studentsTableBody').querySelectorAll('tr');
+            rows.forEach(row => {
+                const text = row.textContent.toLowerCase();
+                row.style.display = text.includes(term) ? '' : 'none';
+            });
+        });
+
+        // Auto-fetch logs when date changes
+        $('logDateInput')?.addEventListener('change', () => {
+            if (!$('tabContentLogs').classList.contains('hidden')) {
+                renderAttendanceLogs();
+            }
+        });
+
+        // Today button logic
+        $('todayBtn')?.addEventListener('click', () => {
+            $('logDateInput').value = new Date().toISOString().slice(0, 10);
+            if (!$('tabContentLogs').classList.contains('hidden')) {
+                renderAttendanceLogs();
+            }
+        });
+
+        // Export to Excel (CSV) logic
+        $('exportLogsBtn')?.addEventListener('click', () => {
+            const table = $('logsTable');
+            if (!table) return;
+            
+            const rows = table.querySelectorAll('tr');
+            if (rows.length <= 1) {
+                showToast('No data to export.', 'warning');
+                return;
+            }
+
+            let csvContent = "";
+            rows.forEach(row => {
+                const cols = row.querySelectorAll('th, td');
+                const rowData = Array.from(cols).map(col => {
+                    let text = col.innerText.trim();
+                    // Escape quotes and wrap in quotes if contains comma
+                    text = text.replace(/"/g, '""');
+                    if (text.includes(',') || text.includes('\n')) {
+                        text = `"${text}"`;
+                    }
+                    return text;
+                }).join(",");
+                csvContent += rowData + "\r\n";
+            });
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            link.setAttribute("href", url);
+            link.setAttribute("download", `attendance_logs_${$('logDateInput').value || 'export'}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        });
+
         $('studentsAcademicYearFilter')?.addEventListener('change', renderSections);
         $('studentsYearLevelFilter')?.addEventListener('change', renderSections);
         $('newStudentSection')?.addEventListener('change', () => refreshStudentSubjects());
@@ -498,6 +692,39 @@
             refreshStudentSubjects();
         });
         $('startRfidRegistrationBtn')?.addEventListener('click', () => window.openRfidModal());
+
+        const photoInput = $('newStudentPhoto');
+        const preview = $('newStudentPhotoPreview');
+        const removeBtn = $('newStudentPhotoRemove');
+        const photoMsg = $('newStudentPhotoMsg');
+
+        photoInput?.addEventListener('change', () => {
+            const file = photoInput.files[0];
+            if (!file) return;
+            if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 2 * 1024 * 1024) {
+                photoInput.value = '';
+                photoMsg.textContent = 'Choose a JPG, PNG or WebP image up to 2 MB.';
+                return;
+            }
+            preview.innerHTML = `<img src="${URL.createObjectURL(file)}" alt="Preview" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
+            photoMsg.textContent = file.name;
+            removeBtn.hidden = false;
+        });
+
+        removeBtn?.addEventListener('click', () => {
+            photoInput.value = '';
+            const saved = state.editingStudent?.photo_url;
+            preview.innerHTML = saved
+                ? `<img src="${escapeHtml(saved)}" alt="Student photo" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`
+                : '<i class="fa-solid fa-user"></i>';
+            photoMsg.textContent = '';
+            removeBtn.hidden = true;
+        });        $('rfidDeviceSelect')?.addEventListener('change', () => {
+            // Picking another ESP32 while waiting restarts registration on that device.
+            if (state.rfidStudentId && state.registrationCommandId && !state.registeredUid) {
+                startRfidRegistration(state.rfidStudentId);
+            }
+        });
         $('sectionForm')?.addEventListener('submit', async event => {
             event.preventDefault();
             try {
@@ -534,7 +761,9 @@
             } catch (error) { showToast(error.message, 'error'); }
         });
         document.querySelectorAll('.modal-overlay').forEach(overlay => overlay.addEventListener('click', event => {
-            if (event.target === overlay) overlay.classList.remove('active');
+            if (event.target !== overlay) return;
+            if (overlay.id === 'rfidScanModal') window.closeRfidModal();
+            else overlay.classList.remove('active');
         }));
 
         try { await loadReferences(); }

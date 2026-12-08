@@ -18,20 +18,23 @@
     border-bottom: 1px solid #e2e8f0;
 }
 
-.sticky-page-header {
-    position: sticky;
-    top: 72px;
-    z-index: 90;
+.page-content-wrapper {
+    /* Added top padding to clear the main nav */
+    padding: 24px 32px 32px 32px; 
     background: #f8fafc;
-    padding-top: 24px;
-    padding-bottom: 16px;
-    margin-top: -24px;
+    height: 100vh; 
+    display: flex;
+    flex-direction: column;
+    overflow: hidden; /* Prevents the whole page from scrolling */
 }
 
-.page-content-wrapper {
-    padding: 0 32px 32px 32px;
+.sticky-page-header {
+    position: relative; /* Changed from sticky to prevent overlap */
+    z-index: 90;
     background: #f8fafc;
-    min-height: 100vh;
+    padding-bottom: 20px; /* Space between header and the cards */
+    margin-top: 0; 
+    flex-shrink: 0; /* Prevents header from squishing */
 }
 
 /* ===== Layout ===== */
@@ -374,8 +377,22 @@
 @keyframes rowGlow { 0% { background: #ecfdf5; } 100% { background: transparent; } }
 @keyframes rowSlide { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 
-.student-id { font-family: monospace; font-weight: 500; background: #f1f5f9; padding: 4px 8px; border-radius: 6px; color: #0f172a; }
-
+/* Refined Student ID Tag */
+.feed-column .student-id { 
+    font-family: monospace; 
+    font-weight: 600; 
+    background: #f1f5f9; 
+    padding: 3px 8px; 
+    border-radius: 6px; 
+    color: #475569; 
+    font-size: 0.75rem;
+    display: inline-block;
+    width: fit-content;
+    margin-top: 2px;
+}
+/* Student ID line under the name in the live feed */
+.feed-column .student-name { line-height: 1.35; }
+.feed-column .student-name .student-id { display: inline-block; margin-top: 4px; font-size: 0.72rem; padding: 2px 8px; }
 .status-badge { display: inline-block; padding: 4px 12px; border-radius: 20px; font-weight: 600; font-size: 0.75rem; }
 .status-badge i { margin-right: 4px; }
 .status-badge.present { background: #ecfdf5; color: #065f46; }
@@ -413,6 +430,7 @@
     border: var(--tracker-border);
     box-shadow: 0 25px 60px -12px rgba(0, 0, 0, 0.35);
 }
+.summary-card.show { z-index: 1001; }
 .summary-card.show { display: block; animation: summaryIn .5s cubic-bezier(.16, 1, .3, 1) both; }
 
 @keyframes summaryIn {
@@ -615,3 +633,12 @@ body.modal-open { overflow: hidden; }
     opacity: 0.55;
     cursor: not-allowed;
 }
+
+.tap-card { display: flex; align-items: center; gap: 20px; margin: 16px auto 0; padding: 20px; max-width: 440px; width: 100%; border: 1px solid #e4e4e7; border-radius: 12px; text-align: left; }
+.tap-card[hidden] { display: none; }
+.tap-photo { width: 110px; height: 110px; flex-shrink: 0; border-radius: 50%; object-fit: cover; background: #e4e4e7; display: inline-flex; align-items: center; justify-content: center; font-size: 2rem; font-weight: 700; }
+.feed-name { display: flex; align-items: center; gap: 10px; }
+.feed-name .tap-photo { width: 36px; height: 36px; font-size: .9rem; }
+.tap-status { display: inline-block; padding: 4px 12px; border-radius: 999px; font-weight: 700; background: #fee2e2; color: #991b1b; }
+.tap-status.present, .tap-status.recorded { background: #dcfce7; color: #166534; }
+.tap-status.late { background: #fef3c7; color: #92400e; }

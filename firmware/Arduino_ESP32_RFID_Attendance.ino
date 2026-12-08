@@ -1,525 +1,508 @@
-/*
- * IoT-Based Student Attendance Monitoring System
- * ESP32 + MFRC522 RC522 + I2C LCD + 4 LEDs + buzzer + optional servo
- *
- * Backend: PHP Laravel REST API + MySQL
- * Device authentication: X-DEVICE-KEY header
- *
- * Required Arduino libraries:
- * - MFRC522
- * - LiquidCrystal_I2C
- * - ESP32Servo
- * - ArduinoJson 7.x
- *
- * Board: ESP32 Dev Module
- */
-
-#include <WiFi.h>
-#include <HTTPClient.h>
-#include <ArduinoJson.h>
-#include <SPI.h>
-#include <MFRC522.h>
-#include <Wire.h>
-#include <LiquidCrystal_I2C.h>
-#include <ESP32Servo.h>
-
-// ------------------------- USER CONFIGURATION -------------------------
-
-const char* WIFI_SSID = "Techno Spark 20pro 5g";
-const char* WIFI_PASSWORD = "12042004";
-
-// Use your computer's LAN IPv4 address, not 127.0.0.1.
-// Example: http://192.168.1.10:8000/api
-const char* API_BASE_URL = "http://10.121.221.155:8000/api";
-
-// Copy the one-time key printed by `php artisan db:seed`.
-// Do not share this key publicly.
-const char* DEVICE_API_KEY = "lXLF8NWiSSfTVykOB53R6I7dtp66WT2f120icIO5bY3Xd69TpdB54tiP";
-
-const char* FIRMWARE_VERSION = "1.0.0";
-
-// Set true only when a physical gate/lock is installed and wired.
-const bool USE_SERVO_GATE = false;
-
-// LCD address is commonly 0x27. Change to 0x3F if your module uses that address.
-#define LCD_ADDRESS 0x27
-
-// ------------------------- PIN CONFIGURATION -------------------------
-
-// RC522 uses VSPI pins.
-#define RFID_SS_PIN   5
-#define RFID_RST_PIN  4
-#define RFID_SCK_PIN  18
-#define RFID_MISO_PIN 19
-#define RFID_MOSI_PIN 23
-
-// Status indicators.
-#define POWER_LED_PIN   32  // Red LED 1: power indicator, always ON
-#define ERROR_LED_PIN   33  // Red LED 2: rejected scan / read / communication error
-#define READY_LED_PIN   26  // Green LED: scanner ready / registration mode
-#define SUCCESS_LED_PIN 25  // Orange LED: accepted scan / successful registration
-
-#define BUZZER_PIN 27
-#define SERVO_PIN  15
-
-#define SERVO_CLOSED 0
-#define SERVO_OPEN   90
-
-// ------------------------- OBJECTS / STATE -------------------------
-
-MFRC522 rfid(RFID_SS_PIN, RFID_RST_PIN);
-LiquidCrystal_I2C lcd(LCD_ADDRESS, 16, 2);
-Servo gateServo;
-WiFiClient wifiClient;
-
-unsigned long lastCommandPoll = 0;
-unsigned long lastHeartbeat = 0;
-unsigned long lastWifiAttempt = 0;
-unsigned long lastApiErrorNotice = 0;
-
-const unsigned long COMMAND_POLL_INTERVAL_MS = 2200;
-const unsigned long HEARTBEAT_INTERVAL_MS = 5000;
-const unsigned long WIFI_RETRY_INTERVAL_MS = 8000;
-
-int activeSessionId = 0;
-int registrationCommandId = 0;
-String currentAttendanceType = "";
-String currentSubject = "";
-String currentSection = "";
-bool scannerReady = false;
-bool wifiWasConnected = false;
-
-// ------------------------- LCD / LED HELPERS -------------------------
-
-void lcdMessage(const String& line1, const String& line2) {
-  lcd.clear();
-  lcd.setCursor(0, 0);
-  lcd.print(line1.substring(0, 16));
-  lcd.setCursor(0, 1);
-  lcd.print(line2.substring(0, 16));
-}
-
-void setReadyState(bool ready) {
-  scannerReady = ready;
-  digitalWrite(READY_LED_PIN, ready ? HIGH : LOW);
-  digitalWrite(ERROR_LED_PIN, LOW);
-  digitalWrite(SUCCESS_LED_PIN, LOW);
-}
-
-void blinkError(int count = 2) {
-  const bool wasReady = scannerReady;
-  digitalWrite(READY_LED_PIN, LOW);
-  for (int i = 0; i < count; i++) {
-    digitalWrite(ERROR_LED_PIN, HIGH);
-    tone(BUZZER_PIN, 900, 160);
-    delay(190);
-    digitalWrite(ERROR_LED_PIN, LOW);
-    noTone(BUZZER_PIN);
-    delay(120);
-  }
-  digitalWrite(READY_LED_PIN, wasReady ? HIGH : LOW);
-}
-
-void successSignal(const String& line1, const String& line2) {
-  digitalWrite(SUCCESS_LED_PIN, HIGH);
-  tone(BUZZER_PIN, 1900, 120);
-  if (USE_SERVO_GATE) {
-    gateServo.write(SERVO_OPEN);
-  }
-  lcdMessage(line1, line2);
-  delay(350);
-  digitalWrite(SUCCESS_LED_PIN, LOW);
-  noTone(BUZZER_PIN);
-
-  if (USE_SERVO_GATE) {
-    delay(1200);
-    gateServo.write(SERVO_CLOSED);
-  }
-}
-
-void showScannerState() {
-  if (registrationCommandId > 0) {
-    setReadyState(true);
-    lcdMessage("REGISTER RFID", "TAP CARD NOW");
-    return;
-  }
-
-  if (activeSessionId > 0) {
-    setReadyState(true);
-    String line2 = currentAttendanceType == "TIME_OUT" ? "TAP FOR TIME OUT" : "TAP FOR TIME IN";
-    lcdMessage("READY - TAP RFID", line2);
-    return;
-  }
-
-  setReadyState(false);
-  lcdMessage("SCANNER INACTIVE", "NO ACTIVE SESSION");
-}
-
-// ------------------------- HTTP HELPERS -------------------------
-
-bool postJson(const String& path, const String& jsonBody, String& responseBody, int& httpCode) {
-  if (WiFi.status() != WL_CONNECTED) {
-    httpCode = -1;
-    responseBody = "Wi-Fi is disconnected.";
-    return false;
-  }
-
-  HTTPClient http;
-  const String url = String(API_BASE_URL) + path;
-  http.setTimeout(5000);
-
-  if (!http.begin(wifiClient, url)) {
-    httpCode = -2;
-    responseBody = "Could not initialize HTTP connection.";
-    return false;
-  }
-
-  http.addHeader("Content-Type", "application/json");
-  http.addHeader("Accept", "application/json");
-  http.addHeader("X-DEVICE-KEY", DEVICE_API_KEY);
-
-  httpCode = http.POST(jsonBody);
-  responseBody = http.getString();
-  http.end();
-
-  return httpCode >= 200 && httpCode < 300;
-}
-
-bool getJson(const String& path, String& responseBody, int& httpCode) {
-  if (WiFi.status() != WL_CONNECTED) {
-    httpCode = -1;
-    responseBody = "Wi-Fi is disconnected.";
-    return false;
-  }
-
-  HTTPClient http;
-  const String url = String(API_BASE_URL) + path;
-  http.setTimeout(5000);
-
-  if (!http.begin(wifiClient, url)) {
-    httpCode = -2;
-    responseBody = "Could not initialize HTTP connection.";
-    return false;
-  }
-
-  http.addHeader("Accept", "application/json");
-  http.addHeader("X-DEVICE-KEY", DEVICE_API_KEY);
-
-  httpCode = http.GET();
-  responseBody = http.getString();
-  http.end();
-
-  return httpCode >= 200 && httpCode < 300;
-}
-
-void reportDeviceEvent(const String& eventType, const String& severity, const String& message) {
-  if (WiFi.status() != WL_CONNECTED) return;
-
-  JsonDocument doc;
-  doc["event_type"] = eventType;
-  doc["severity"] = severity;
-  doc["message"] = message;
-  doc["metadata"]["firmware_version"] = FIRMWARE_VERSION;
-  doc["metadata"]["wifi_rssi"] = WiFi.RSSI();
-
-  String body;
-  serializeJson(doc, body);
-
-  String response;
-  int code = 0;
-  postJson("/device/events", body, response, code);
-}
-
-// ------------------------- WI-FI / BACKEND -------------------------
-
-void connectWifiNonBlocking() {
-  if (WiFi.status() == WL_CONNECTED) return;
-  if (millis() - lastWifiAttempt < WIFI_RETRY_INTERVAL_MS) return;
-
-  lastWifiAttempt = millis();
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  lcdMessage("CONNECTING WIFI", "PLEASE WAIT...");
-}
-
-void sendHeartbeat() {
-  if (WiFi.status() != WL_CONNECTED) return;
-
-  JsonDocument doc;
-  doc["firmware_version"] = FIRMWARE_VERSION;
-  doc["ip_address"] = WiFi.localIP().toString();
-
-  String body;
-  serializeJson(doc, body);
-
-  String response;
-  int code = 0;
-  if (!postJson("/device/heartbeat", body, response, code)) {
-    if (millis() - lastApiErrorNotice > 10000) {
-      lastApiErrorNotice = millis();
-      reportDeviceEvent("HEARTBEAT_FAILED", "WARNING", "Heartbeat request failed. HTTP code: " + String(code));
-    }
-  }
-}
-
-void pollBackend() {
-  if (WiFi.status() != WL_CONNECTED) return;
-
-  String response;
-  int code = 0;
-  if (!getJson("/device/commands", response, code)) {
-    if (millis() - lastApiErrorNotice > 10000) {
-      lastApiErrorNotice = millis();
-      lcdMessage("API CONNECTION", "CHECK SERVER");
-      reportDeviceEvent("API_POLL_FAILED", "ERROR", "Could not poll device commands. HTTP code: " + String(code));
-    }
-    return;
-  }
-
-  JsonDocument doc;
-  DeserializationError error = deserializeJson(doc, response);
-  if (error) {
-    reportDeviceEvent("INVALID_API_JSON", "ERROR", "The Laravel API returned unreadable JSON.");
-    return;
-  }
-
-  activeSessionId = 0;
-  currentAttendanceType = "";
-  currentSubject = "";
-  currentSection = "";
-  registrationCommandId = 0;
-
-  JsonVariantConst session = doc["active_session"];
-  if (!session.isNull()) {
-    activeSessionId = session["id"] | 0;
-    currentAttendanceType = String((const char*)(session["attendance_type"] | ""));
-    currentSubject = String((const char*)(session["subject"] | ""));
-    currentSection = String((const char*)(session["section"] | ""));
-  }
-
-  JsonVariantConst command = doc["command"];
-  if (!command.isNull()) {
-    const char* commandType = command["type"] | "";
-    if (String(commandType) == "REGISTER_RFID") {
-      registrationCommandId = command["id"] | 0;
-    }
-  }
-
-  showScannerState();
-}
-
-// ------------------------- RFID SCAN PROCESSING -------------------------
-
-String readCardUid() {
-  String uid = "";
-  for (byte i = 0; i < rfid.uid.size; i++) {
-    if (rfid.uid.uidByte[i] < 0x10) uid += "0";
-    uid += String(rfid.uid.uidByte[i], HEX);
-  }
-  uid.toUpperCase();
-  return uid;
-}
-
-String makeScanReference() {
-  String mac = WiFi.macAddress();
-  mac.replace(":", "");
-  return mac + "-" + String(millis()) + "-" + String(random(1000, 9999));
-}
-
-void processRegistrationTap(const String& uid) {
-  JsonDocument doc;
-  doc["command_id"] = registrationCommandId;
-  doc["uid"] = uid;
-
-  String body;
-  serializeJson(doc, body);
-
-  String response;
-  int code = 0;
-  bool ok = postJson("/device/rfid-registration", body, response, code);
-
-  JsonDocument result;
-  deserializeJson(result, response);
-  bool accepted = result["accepted"] | false;
-  String message = String((const char*)(result["message"] | (ok ? "RFID registered." : "Registration rejected.")));
-
-  if (ok && accepted) {
-    String studentName = String((const char*)(result["student_name"] | "STUDENT"));
-    successSignal("RFID REGISTERED", studentName);
-    registrationCommandId = 0;
-    reportDeviceEvent("RFID_REGISTERED", "INFO", "A physical RFID card was registered.");
-  } else {
-    lcdMessage("RFID REJECTED", message);
-    blinkError(2);
-    registrationCommandId = 0;
-    reportDeviceEvent("RFID_REGISTRATION_FAILED", "WARNING", message);
-  }
-
-  delay(700);
-  showScannerState();
-}
-
-void processAttendanceTap(const String& uid) {
-  JsonDocument doc;
-  doc["uid"] = uid;
-  doc["scan_reference"] = makeScanReference();
-
-  String body;
-  serializeJson(doc, body);
-
-  String response;
-  int code = 0;
-  bool ok = postJson("/device/scans", body, response, code);
-
-  JsonDocument result;
-  DeserializationError parseError = deserializeJson(result, response);
-
-  if (parseError) {
-    lcdMessage("SERVER ERROR", "SCAN NOT SAVED");
-    blinkError(2);
-    reportDeviceEvent("SCAN_API_ERROR", "ERROR", "Attendance scan API failed or returned invalid JSON. HTTP code: " + String(code));
-    showScannerState();
-    return;
-  }
-
-  bool accepted = result["accepted"] | false;
-  bool duplicate = result["duplicate"] | false;
-  String message = String((const char*)(result["message"] | (ok ? "Scan processed." : "Scan rejected.")));
-  String status = String((const char*)(result["status"] | ""));
-
-  if (accepted && !duplicate) {
-    String studentName = String((const char*)(result["student_name"] | "ATTENDANCE SAVED"));
-    successSignal(status == "LATE" ? "LATE - SAVED" : "ATTENDANCE SAVED", studentName);
-  } else if (duplicate) {
-    lcdMessage("DUPLICATE SCAN", message);
-    tone(BUZZER_PIN, 700, 180);
-    delay(250);
-    noTone(BUZZER_PIN);
-  } else {
-    lcdMessage("SCAN REJECTED", message);
-    blinkError(2);
-  }
-
-  delay(700);
-  showScannerState();
-}
-
-void handleRfidReader() {
-  if (!rfid.PICC_IsNewCardPresent()) return;
-
-  if (!rfid.PICC_ReadCardSerial()) {
-    lcdMessage("RFID READ ERROR", "TRY AGAIN");
-    blinkError(2);
-    reportDeviceEvent("RFID_READ_FAILED", "WARNING", "RC522 detected a card but could not read its UID.");
-    rfid.PICC_HaltA();
-    rfid.PCD_StopCrypto1();
-    delay(500);
-    showScannerState();
-    return;
-  }
-
-  const String uid = readCardUid();
-  Serial.print("RFID UID: ");
-  Serial.println(uid);
-  lcdMessage("CARD DETECTED", uid);
-  delay(250);
-
-  if (WiFi.status() != WL_CONNECTED) {
-    lcdMessage("NO WIFI", "SCAN NOT SAVED");
-    blinkError(2);
-  } else if (registrationCommandId > 0) {
-    processRegistrationTap(uid);
-  } else {
-    // Send the UID even if there is no active session. The backend records
-    // the rejected attempt and returns the reason to display on the LCD.
-    processAttendanceTap(uid);
-  }
-
-  rfid.PICC_HaltA();
-  rfid.PCD_StopCrypto1();
-  delay(500);
-}
-
-// ------------------------- SETUP / LOOP -------------------------
-
-void setup() {
-  Serial.begin(115200);
-  randomSeed(esp_random());
-
-  pinMode(POWER_LED_PIN, OUTPUT);
-  pinMode(ERROR_LED_PIN, OUTPUT);
-  pinMode(READY_LED_PIN, OUTPUT);
-  pinMode(SUCCESS_LED_PIN, OUTPUT);
-  pinMode(BUZZER_PIN, OUTPUT);
-
-  digitalWrite(POWER_LED_PIN, HIGH);   // Red LED 1: power indicator
-  digitalWrite(ERROR_LED_PIN, LOW);
-  digitalWrite(READY_LED_PIN, LOW);
-  digitalWrite(SUCCESS_LED_PIN, LOW);
-  noTone(BUZZER_PIN);
-
-  if (USE_SERVO_GATE) {
-    gateServo.setPeriodHertz(50);
-    gateServo.attach(SERVO_PIN, 500, 2400);
-    gateServo.write(SERVO_CLOSED);
-  }
-
-  Wire.begin(21, 22);
-  lcd.init();
-  lcd.backlight();
-  lcdMessage("RFID ATTENDANCE", "BOOTING DEVICE...");
-
-  SPI.begin(RFID_SCK_PIN, RFID_MISO_PIN, RFID_MOSI_PIN, RFID_SS_PIN);
-  rfid.PCD_Init();
-  delay(100);
-
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  lcdMessage("CONNECTING WIFI", "PLEASE WAIT...");
-
-  Serial.println();
-  Serial.println("RFID Attendance ESP32 starting...");
-  Serial.println("RC522 initialized.");
-}
-
-void loop() {
-  connectWifiNonBlocking();
-
-  const bool connected = WiFi.status() == WL_CONNECTED;
-  if (connected && !wifiWasConnected) {
-    wifiWasConnected = true;
-    Serial.print("Wi-Fi connected. IP: ");
-    Serial.println(WiFi.localIP());
-    reportDeviceEvent("WIFI_CONNECTED", "INFO", "ESP32 connected to Wi-Fi.");
-    lastCommandPoll = 0;
-    lastHeartbeat = 0;
-  } else if (!connected && wifiWasConnected) {
-    wifiWasConnected = false;
-    activeSessionId = 0;
-    registrationCommandId = 0;
-    setReadyState(false);
-    lcdMessage("WIFI DISCONNECTED", "RECONNECTING...");
-  }
-
-  if (connected) {
-    if (millis() - lastHeartbeat >= HEARTBEAT_INTERVAL_MS) {
-      lastHeartbeat = millis();
-      sendHeartbeat();
-    }
-
-    if (millis() - lastCommandPoll >= COMMAND_POLL_INTERVAL_MS) {
-      lastCommandPoll = millis();
-      pollBackend();
-    }
-
-    handleRfidReader();
-  } else {
-    setReadyState(false);
-    if (millis() - lastApiErrorNotice > 5000) {
-      lastApiErrorNotice = millis();
-      lcdMessage("WIFI OFFLINE", "CHECK NETWORK");
-    }
-  }
-
-  delay(10);
-}
+// #include <SPI.h>
+// #include <MFRC522.h>
+// #include <Wire.h>
+// #include <LiquidCrystal_I2C.h>
+
+// #include <WiFi.h>
+// #include <HTTPClient.h>
+// #include <ArduinoJson.h>   // Install ArduinoJson v7.x from Library Manager
+
+// // LED behavior:
+// // GPIO 13 red power: always ON while the ESP32 is running this sketch.
+// // GPIO 32 red error: blinks for invalid, unreadable, duplicate, or rejected scans.
+// // GPIO 26 green ready: ON while Wi-Fi is connected and an attendance session is active.
+// // GPIO 27 orange success: brief blink after an accepted scan.
+
+// // ------------------------- EDIT THESE -------------------------
+// const char* WIFI_SSID     = "Techno Spark 20pro 5g";
+// const char* WIFI_PASSWORD = "12042004";
+
+// // Your PC's current IPv4 (run ipconfig). Must end with /api, no trailing slash.
+// const char* API_BASE_URL  = "http://10.121.221.155:8000/api";
+
+// // The key from the Devices page (Add device / New key).
+// const char* DEVICE_API_KEY = "Z8kodNLkGezKo0rNDywqm4A31mmDnzO4mMIySASDq1dJp0AwxiggemNz";
+
+// // Must match the "Device code" you entered on the Devices page.
+// const char* DEVICE_CODE      = "ESP32-ROOM101";
+// const char* FIRMWARE_VERSION = "1.0.0";
+
+// const unsigned long HEARTBEAT_MS = 10000;  // dashboard marks offline after 30 s
+// const unsigned long POLL_MS      = 1000;   // session/command polling
+// // --------------------------------------------------------------
+
+// // RFID pins
+// #define SS_PIN 5
+// #define RST_PIN 4
+
+// // Speaker control pin
+// #define SPEAKER_PIN 25
+
+// // LEDs (GPIO 34/35 are input-only on the ESP32, so green/orange use 26/27)
+// #define LED_POWER   13   // Red LED 1: stays ON while ESP32 is powered
+// #define LED_ERROR   32   // Red LED 2: blinks for invalid/rejected/error scans
+// #define LED_READY   26   // Green LED: ON during an active, ready attendance session
+// #define LED_SUCCESS 27   // Orange LED: brief blink after an accepted scan
+
+// // LCD
+// LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+// // RFID object
+// MFRC522 rfid(SS_PIN, RST_PIN);
+
+// // ------------------------- STATE -------------------------
+// String   bootId;
+// uint32_t scanCounter = 0;
+// bool     hasSession = false;
+// String   sessionLabel = "";
+// bool     registerMode = false;
+// long     registerCommandId = 0;
+// String   registerStudent = "";
+// String   lastScreenKey = "";
+// unsigned long sessionStartMs = 0;
+// unsigned long lastClockSec = 0xFFFFFFFF;
+// unsigned long lastPoll = 0, lastHeartbeat = 0, lastWifiTry = 0;
+// bool errorLatched = false;        // red LED stays on until "Try Again" on the website
+// bool readerOk = true;
+// unsigned long lastErrorCheck = 0;
+// // ------------------------- LCD / SOUND / LED -------------------------
+// void lcdShow(const String& a, const String& b) {
+//   lcd.clear();
+//   lcd.setCursor(0, 0); lcd.print(a.substring(0, 16));
+//   lcd.setCursor(0, 1); lcd.print(b.substring(0, 16));
+// }
+
+// // Shows a name on line 1 and scrolls a long message on line 2.
+// void scrollLine2(const String& line1, const String& msg) {
+//   if (msg.length() <= 16) {
+//     lcdShow(line1, msg);
+//     delay(1800);
+//     return;
+//   }
+//   for (unsigned int i = 0; i + 16 <= msg.length(); i++) {
+//     lcdShow(line1, msg.substring(i, i + 16));
+//     delay(i == 0 ? 900 : 280);
+//   }
+//   delay(900);
+// }
+
+// // Shows the scanned student's name. Long names scroll across LCD line 1.
+// void showStudentResult(const String& studentName, const String& result) {
+//   String name = studentName.length() ? studentName : String("Unknown student");
+//   String line2 = result.length() ? result : String("Scan complete");
+
+//   if (name.length() <= 16) {
+//     lcdShow(name, line2);
+//     delay(2000);
+//     return;
+//   }
+
+//   for (unsigned int i = 0; i + 16 <= name.length(); i++) {
+//     lcd.setCursor(0, 0);
+//     lcd.print(name.substring(i, i + 16));
+//     lcd.setCursor(0, 1);
+//     lcd.print(line2.substring(0, 16));
+//     delay(i == 0 ? 700 : 250);
+//   }
+//   delay(700);
+// }
+
+// void shortBeep() { tone(SPEAKER_PIN, 2000); delay(120); noTone(SPEAKER_PIN); }
+
+// void successBeep() {
+//   digitalWrite(LED_SUCCESS, HIGH);
+//   tone(SPEAKER_PIN, 2500); delay(250); noTone(SPEAKER_PIN);
+//   digitalWrite(LED_SUCCESS, LOW);
+// }
+
+// void errorBeep() {
+//   for (int i = 0; i < 3; i++) {
+//     digitalWrite(LED_ERROR, HIGH);
+//     tone(SPEAKER_PIN, 800); delay(120); noTone(SPEAKER_PIN);
+//     digitalWrite(LED_ERROR, LOW);
+//     delay(80);
+//   }
+//   digitalWrite(LED_ERROR, errorLatched ? HIGH : LOW);
+// }
+
+// // Running time since the session became active, as HH:MM:SS
+// String clockText() {
+//   unsigned long s = (millis() - sessionStartMs) / 1000;
+//   char buf[9];
+//   snprintf(buf, sizeof(buf), "%02lu:%02lu:%02lu", (s / 3600) % 100, (s / 60) % 60, s % 60);
+//   return String(buf);
+// }
+
+// // ------------------------- WIFI -------------------------
+// void connectWiFi() {
+//   lcdShow("Connecting WiFi", WIFI_SSID);
+//   WiFi.mode(WIFI_STA);
+//   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+//   unsigned long start = millis();
+//   while (WiFi.status() != WL_CONNECTED && millis() - start < 20000) delay(300);
+//   if (WiFi.status() == WL_CONNECTED) {
+//     Serial.print("WiFi OK, IP: "); Serial.println(WiFi.localIP());
+//     lcdShow("WiFi connected", WiFi.localIP().toString());
+//     delay(1200);
+//   } else {
+//     Serial.println("WiFi failed");
+//     lcdShow("WiFi failed", "Retrying...");
+//   }
+// }
+
+// void ensureWiFi() {
+//   if (WiFi.status() == WL_CONNECTED) return;
+//   if (millis() - lastWifiTry < 10000) return;
+//   lastWifiTry = millis();
+//   WiFi.disconnect();
+//   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+// }
+
+// // ------------------------- HTTP -------------------------
+// // Returns HTTP status code (or -1). Parsed JSON body goes into `out`.
+// int apiCall(const char* method, const String& path, const String& body, JsonDocument& out) {
+//   if (WiFi.status() != WL_CONNECTED) return -1;
+//   HTTPClient http;
+//   http.setTimeout(5000);
+//   http.begin(String(API_BASE_URL) + path);
+//   http.addHeader("Accept", "application/json");
+//   http.addHeader("Content-Type", "application/json");
+//   // The device.auth middleware was not visible, so the key is sent in the
+//   // common header forms. If you get HTTP 401, match these to your middleware.
+//   http.addHeader("X-Device-Key", DEVICE_API_KEY);
+//   http.addHeader("X-API-Key", DEVICE_API_KEY);
+//   http.addHeader("X-Device-Code", DEVICE_CODE);
+//   http.addHeader("Authorization", String("Bearer ") + DEVICE_API_KEY);
+
+//   int code = (strcmp(method, "GET") == 0) ? http.GET() : http.POST(body);
+//   if (code > 0) {
+//     String payload = http.getString();
+//     deserializeJson(out, payload);
+//   }
+//   Serial.printf("%s %s -> %d\n", method, path.c_str(), code);
+//   http.end();
+//   return code;
+// }
+
+// void sendHeartbeat() {
+//   JsonDocument body, res;
+//   body["firmware_version"] = FIRMWARE_VERSION;
+//   body["ip_address"] = WiFi.localIP().toString();
+//   String payload; serializeJson(body, payload);
+//   apiCall("POST", "/device/heartbeat", payload, res);
+// }
+
+// void sendEvent(const char* type, const char* severity, const String& message) {
+//   JsonDocument body, res;
+//   body["event_type"] = type;
+//   body["severity"] = severity;
+//   body["message"] = message;
+//   String payload; serializeJson(body, payload);
+//   apiCall("POST", "/device/events", payload, res);
+// }
+
+// void setErrorLed() { digitalWrite(LED_ERROR, errorLatched ? HIGH : LOW); }
+
+// // Tells the server about the error; the red LED stays on until it is cleared on the website.
+// void raiseError(const String& reason) {
+//   JsonDocument body, res;
+//   body["message"] = reason;
+//   String payload; serializeJson(body, payload);
+//   if (apiCall("POST", "/device/error", payload, res) == 200) errorLatched = true;
+//   setErrorLed();
+// }
+
+// // Turns the red LED off once "Try Again" was clicked on the website.
+// void checkErrorCleared() {
+//   if (!errorLatched) return;
+//   JsonDocument res;
+//   if (apiCall("GET", "/device/error", "", res) == 200 && !(res["pending"] | false)) {
+//     errorLatched = false;
+//     setErrorLed();
+//     lastScreenKey = "";
+//   }
+// }
+
+// // ------------------------- STATE REFRESH -------------------------
+// void refreshIdle() {
+ 
+//   bool wifiOk = WiFi.status() == WL_CONNECTED;
+//   bool active = wifiOk && hasSession && !registerMode;
+
+//   // Green LED: ON when attendance OR RFID registration is ready.
+//   bool ready = wifiOk && (hasSession || registerMode);
+//   digitalWrite(LED_READY, ready ? HIGH : LOW);
+
+
+//   String key = String((int)wifiOk) + "|" +
+//                String((int)registerMode) + "|" +
+//                String((int)hasSession) + "|" +
+//                sessionLabel + "|" + registerStudent;
+//   if (key != lastScreenKey) {
+//     lastScreenKey = key;
+//     lastClockSec = 0xFFFFFFFF;
+
+//     if (!wifiOk)           lcdShow("WiFi lost", "Reconnecting...");
+//     else if (registerMode) lcdShow("REGISTER CARD", registerStudent);
+//     else if (hasSession)   lcdShow("TIME " + clockText(), sessionLabel);
+//     else                   lcdShow("Scanner Inactive", "No session");
+//   }
+
+//   // Update only the clock once per second (no full-screen flicker)
+//   if (active) {
+//     unsigned long sec = (millis() - sessionStartMs) / 1000;
+//     if (sec != lastClockSec) {
+//       lastClockSec = sec;
+//       lcd.setCursor(5, 0);
+//       lcd.print(clockText());
+//     }
+//   }
+// }
+
+// void pollCommands() {
+//   JsonDocument d;
+//   int code = apiCall("GET", "/device/commands", "", d);
+//   if (code != 200) return;
+
+//   JsonObject s = d["active_session"].as<JsonObject>();
+//   bool wasSession = hasSession;
+//   String previousSessionLabel = sessionLabel;
+//   hasSession = !s.isNull();
+
+//   if (hasSession) {
+//     bool isOut = String(s["attendance_type"] | "") == "TIME_OUT";
+//     sessionLabel = String(isOut ? "OUT " : "IN ") + String(s["subject"] | "");
+//     // Start/reset the displayed timer when a session starts or changes.
+//     if (!wasSession || sessionLabel != previousSessionLabel) {
+//       sessionStartMs = millis();
+//     }
+//   } else {
+//     sessionLabel = "";
+//   }
+
+//   JsonObject c = d["command"].as<JsonObject>();
+//   if (!c.isNull() && String(c["type"] | "") == "REGISTER_RFID") {
+//     long newId = c["id"] | 0;
+//     if (!registerMode || newId != registerCommandId) {
+//       shortBeep(); delay(80); shortBeep();   // double beep = ready to register
+//     }
+//     registerMode = true;
+//     registerCommandId = newId;
+//     registerStudent = String(c["student_name"] | "Student");
+//   } else {
+//     registerMode = false;
+//     registerCommandId = 0;
+//     registerStudent = "";
+//   }
+// }
+
+// // ------------------------- CARD HANDLING -------------------------
+// unsigned long lastReaderCheck = 0;
+// String lastUid = "";
+// unsigned long lastUidAt = 0;
+
+// // Returns true if the RC522 answers; re-initialises it if it stopped responding.
+// bool checkReader(bool announce) {
+//   byte v = rfid.PCD_ReadRegister(MFRC522::VersionReg);
+//   bool ok = !(v == 0x00 || v == 0xFF);
+//   if (announce) {
+//     Serial.printf("RC522 version: 0x%02X %s\n", v, ok ? "(OK)" : "(NOT DETECTED - check wiring / 3.3V)");
+//   }
+//   if (!ok) {
+//     Serial.println("RC522 not responding, re-initialising...");
+//     rfid.PCD_Init();
+//     rfid.PCD_SetAntennaGain(rfid.RxGain_max);
+//     if (announce) { lcdShow("RFID reader", "not detected!"); errorBeep(); delay(2000); }
+//   }
+//   return ok;
+// }
+
+// // Detects a new card, and also one that is already resting on the reader.
+// bool cardPresent() {
+//   if (rfid.PICC_IsNewCardPresent()) return true;
+//   byte atqa[2];
+//   byte size = sizeof(atqa);
+//   return rfid.PICC_WakeupA(atqa, &size) == MFRC522::STATUS_OK;
+// }
+
+// String readUid() {
+//   String uid = "";
+//   for (byte i = 0; i < rfid.uid.size; i++) {
+//     if (rfid.uid.uidByte[i] < 0x10) uid += "0";
+//     uid += String(rfid.uid.uidByte[i], HEX);
+//   }
+//   uid.toUpperCase();
+//   return uid;   // e.g. "A1B2C3D4" (the server strips non-hex characters anyway)
+// }
+
+// void handleScan(const String& uid) {
+//   lcdShow("Sending...", uid);
+//   String ref = "ESP-" + bootId + "-" + String(++scanCounter);
+
+//   JsonDocument body, r;
+//   body["uid"] = uid;
+//   body["scan_reference"] = ref;
+//   String payload; serializeJson(body, payload);
+
+//   int code = apiCall("POST", "/device/scans", payload, r);
+//   // Only a dead connection or a 5xx is a real server error.
+//   // 4xx (422/409...) carries the actual reason in "message", so use it.
+//   if (code <= 0 || code >= 500) {
+//     errorBeep();
+//     // Server reachable but crashed (e.g. unregistered card not handled): still report it.
+//     if (code >= 500 && hasSession) raiseError("Scan failed on server (HTTP " + String(code) + ") for card " + uid);
+//     scrollLine2("Server error", code < 0 ? String("No connection") : String(code));
+//     setErrorLed();
+//     return;
+//   }
+
+//   bool accepted  = r["accepted"] | false;
+//   bool duplicate = r["duplicate"] | false;
+//   String status  = r["status"] | "";
+//   String msg     = r["message"] | "";
+//   Serial.println(msg);
+
+//   String studentName = r["student_name"] | "";
+
+//   if (accepted) {
+//     // Orange LED blinks briefly only for an accepted scan.
+//     successBeep();
+//     showStudentResult(studentName.length() ? studentName : String("Student"),
+//                       status.length() ? status : String("ACCEPTED"));
+//   } else if (duplicate) {
+//     // Red error LED blinks for duplicate/rejected scans.
+//     errorBeep();
+//     showStudentResult(studentName.length() ? studentName : String("Already scanned"),
+//                       msg.length() ? msg : String("Duplicate"));
+//   } else {
+//     if (hasSession) raiseError(msg.length() ? msg + " (UID " + uid + ")" : "Unregistered RFID card " + uid);
+//     errorBeep();
+//     showStudentResult(studentName.length() ? studentName : String("Rejected"),
+//                       msg.length() ? msg : String("Scan rejected"));
+//   }
+//   setErrorLed();
+// }
+
+// void handleRegistration(const String& uid) {
+//   lcdShow("Registering...", uid);
+//   JsonDocument body, r;
+//   body["command_id"] = registerCommandId;
+//   body["uid"] = uid;
+//   String payload; serializeJson(body, payload);
+
+//   int code = apiCall("POST", "/device/rfid-registration", payload, r);
+//   bool accepted = r["accepted"] | false;
+//   String msg = r["message"] | "No response";
+
+//   if (code == 200 && accepted) {
+//     successBeep();
+//     lcdShow("Card Registered", String(r["student_name"] | ""));
+//     delay(2500);
+//     registerMode = false;
+//     registerCommandId = 0;
+//   } else {
+//     errorBeep();
+//     scrollLine2("Register failed", msg);
+//   }
+// }
+
+// // ------------------------- SETUP -------------------------
+// void setup() {
+//   Serial.begin(115200);
+
+//   // Speaker setup
+//   pinMode(SPEAKER_PIN, OUTPUT);
+//   digitalWrite(SPEAKER_PIN, LOW);
+
+//   // LED setup
+//   pinMode(LED_POWER, OUTPUT);
+//   pinMode(LED_ERROR, OUTPUT);
+//   pinMode(LED_READY, OUTPUT);
+//   pinMode(LED_SUCCESS, OUTPUT);
+//   digitalWrite(LED_POWER, HIGH);   // stays on while powered
+//   digitalWrite(LED_ERROR, LOW);
+//   digitalWrite(LED_READY, LOW);
+//   digitalWrite(LED_SUCCESS, LOW);
+
+//   // LCD setup
+//   Wire.begin(21, 22);
+//   lcd.init();
+//   lcd.backlight();
+//   lcdShow("RFID SYSTEM", "Initializing...");
+
+//   // RFID setup
+//   SPI.begin(18, 19, 23, 5);
+//   rfid.PCD_Init();
+//   rfid.PCD_SetAntennaGain(rfid.RxGain_max);   // more reliable reads
+//   checkReader(true);
+//   delay(2000);
+//   Serial.println("RFID SYSTEM READY!");
+
+//   bootId = String((uint32_t)esp_random(), HEX);   // keeps scan_reference unique after reboots
+//   connectWiFi();
+//   if (WiFi.status() == WL_CONNECTED) {
+//     sendHeartbeat();
+//     sendEvent("BOOT", "INFO", String("Device started, firmware ") + FIRMWARE_VERSION);
+//     pollCommands();
+//   }
+//   lastScreenKey = "";
+//   refreshIdle();
+// }
+
+// // ------------------------- LOOP -------------------------
+// void loop() {
+//   ensureWiFi();
+
+//   // Read the card FIRST so a tap is not missed while HTTP calls are running.
+//   if (cardPresent() && rfid.PICC_ReadCardSerial()) {
+//     if (rfid.uid.size >= 4) {
+//       String uid = readUid();
+//       rfid.PICC_HaltA();
+//       rfid.PCD_StopCrypto1();
+
+//       // Ignore the same card while it stays on the reader.
+//       bool repeat = (uid == lastUid && millis() - lastUidAt < 1500);      lastUid = uid;
+//       lastUidAt = millis();
+
+//       if (!repeat) {
+//         Serial.println("Card UID: " + uid);
+//         shortBeep();
+//         if (registerMode) handleRegistration(uid);
+//         else              handleScan(uid);
+//         lastUidAt = millis();
+//         lastScreenKey = "";   // force idle screen redraw
+//         lastPoll = 0;         // re-check session/command right away
+//       }
+//     } else {
+//       // Unreadable / unsupported card: flag it with the error LED
+//       rfid.PICC_HaltA();
+//       rfid.PCD_StopCrypto1();
+//       lastUidAt = millis();   // don't re-fire while this card stays on the reader
+//       errorBeep();
+//       if (hasSession && !registerMode) raiseError("RFID card could not be read. Tap the card again.");
+//       errorBeep();
+//       lcdShow("Invalid card", "Try again");
+//       delay(1200);
+//       setErrorLed();
+//       lastScreenKey = "";
+//     }
+//   }
+
+//   unsigned long now = millis();
+//   if (now - lastReaderCheck >= 5000) {
+//     lastReaderCheck = now;
+//     bool ok = checkReader(false);
+//     if (!ok && readerOk && hasSession) raiseError("RFID reader not responding. Check RC522 wiring / 3.3V.");
+//     readerOk = ok;
+//   }
+
+//   if (WiFi.status() == WL_CONNECTED) {
+//     if (now - lastHeartbeat >= HEARTBEAT_MS) { lastHeartbeat = now; sendHeartbeat(); }
+//     if (now - lastPoll >= POLL_MS)           { lastPoll = now; pollCommands(); }
+//     if (errorLatched && now - lastErrorCheck >= 1500) { lastErrorCheck = now; checkErrorCleared(); }
+//   }
+//   refreshIdle();
+// }
+
+
+UPDATED

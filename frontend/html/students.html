@@ -50,27 +50,25 @@
         <div class="page-content-wrapper">
             <!-- STATIC PAGE HEADER -->
             <div class="page-header">
-                <div class="header-title-group">
+                 <div class="header-title-group">
                     <img src="../image/CIT-logo.png" alt="CIT Logo" class="dept-logo">
                     <div>
                         <h1>College of Information Technology</h1>
                         <p id="pageSubtitle">Manage all registered CIT students.</p>
                     </div>
-                </div>
-                
-                <div class="students-header-controls">
-                    <button class="btn-outline hidden" id="backBtn" onclick="handleBackNavigation()">
+                    <button class="btn-outline hidden" id="backBtn" onclick="handleBackNavigation()" style="margin-left: 16px;">
                         <i class="fa-solid fa-arrow-left"></i> <span id="backBtnText">Back</span>
                     </button>
-                    
+                </div>
+                
+                              <div class="students-header-controls">
                     <select class="filter-select" id="studentsAcademicYearFilter" aria-label="Academic year"></select>
-                    <select class="filter-select" id="studentsYearLevelFilter" aria-label="Year level"></select>
                     
-                                      <button class="btn-outline" id="manageBtn" type="button">
-                        <i class="fa-solid fa-pen-to-square"></i> <span id="manageBtnText">Manage Sections</span>
+                    <button class="btn-outline" id="manageBtn" type="button">
+                        <i class="fa-solid fa-pen-to-square"></i> <span id="manageBtnText">Manage Subjects</span>
                     </button>
                     <button class="btn-primary" id="actionBtn" onclick="openModalBasedOnView()">
-                        <i class="fa-solid fa-plus" id="actionIcon"></i> <span id="actionBtnText">Add Section</span>
+                        <i class="fa-solid fa-plus" id="actionIcon"></i> <span id="actionBtnText">Add Student</span>
                     </button>
                 </div>
             </div>
@@ -98,13 +96,18 @@
 
                 <!-- TAB CONTENT: STUDENTS TABLE -->
                 <div id="tabContentStudents" class="tab-content active">
-                    <div class="students-list-header">
+                                     <div class="students-list-header">
                         <h3 id="studentsListTitle">Students Enrolled</h3>
+                                               <div class="table-search-wrapper" id="studentListSearchWrapper">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                            <input type="text" id="studentSearchInput" placeholder="Search enrolled students...">
+                        </div>
                     </div>
                     <div class="panel-card">
                         <table class="data-table">
                             <thead>
-                                <tr>
+                                                              <tr>
+                                    <th class="col-photo">Photo</th>
                                     <th>Student ID</th>
                                     <th>Full Name</th>
                                     <th>Gender</th>
@@ -113,7 +116,7 @@
                                     <th>Absent</th>
                                     <th>Time Out</th>
                                     <th>Status</th>
-                                    <th>Action</th>
+                                    <th style="text-align: center;">Action</th>
                                 </tr>
                             </thead>
                             <tbody id="studentsTableBody"></tbody>
@@ -121,20 +124,20 @@
                     </div>
                 </div>
 
-                <!-- TAB CONTENT: ATTENDANCE LOGS -->
+                             <!-- TAB CONTENT: ATTENDANCE LOGS -->
                 <div id="tabContentLogs" class="tab-content hidden">
                     <div class="logs-filters">
                         <div class="filter-group">
-                            <label>Month</label>
-                            <select class="filter-select" id="logMonthSelect">
-                                                             <option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4">April</option><option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option><option value="9">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option>
-                            </select>
-                        </div>
-                        <div class="filter-group">
                             <label>Date</label>
-                            <input type="date" class="filter-input" id="logDateInput">
+                            <div style="display: flex; gap: 8px;">
+                                <input type="date" class="filter-input" id="logDateInput">
+                                <button type="button" class="btn-outline" id="todayBtn" style="white-space: nowrap;">Today</button>
+                            </div>
                         </div>
-                        <button class="btn-primary" onclick="renderAttendanceLogs()">Filter Logs</button>
+                        <div style="flex: 1;"></div> <!-- Spacer to push export to the right -->
+                        <button type="button" class="btn-outline" id="exportLogsBtn">
+                            <i class="fa-solid fa-file-excel"></i> Export to Excel
+                        </button>
                     </div>
 
                     <div class="panel-card">
@@ -184,48 +187,89 @@
     </div>
 
     <div class="modal-overlay" id="addStudentModal">
-        <div class="modal-content">
-            <div class="modal-header"><h2>Enroll New Student</h2><button class="modal-close" onclick="closeModal('addStudentModal')"><i class="fa-solid fa-xmark"></i></button></div>
+        <div class="modal-content student-modal-content">
+            <div class="modal-header"><h2>Enroll New Student</h2><button type="button" class="modal-close" onclick="closeModal('addStudentModal')" aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div>
             <form id="studentForm" onsubmit="addNewStudent(event)">
-                <div class="form-group">
-                    <label>Profile Picture</label>
-                    <div class="sp-photo-field">
-                        <div class="sp-photo-preview" id="newStudentPhotoPreview"><i class="fa-solid fa-user"></i></div>
-                        <div class="sp-photo-actions">
-                            <label class="btn-outline" for="newStudentPhoto"><i class="fa-solid fa-camera"></i> Choose photo</label>
-                            <button type="button" class="sp-photo-remove" id="newStudentPhotoRemove" hidden>Remove</button>
-                            <input type="file" id="newStudentPhoto" accept="image/jpeg,image/png,image/webp" hidden>
-                            <p class="sp-photo-hint">JPG, PNG or WebP, up to 2 MB. Optional.</p>
-                            <p class="sp-photo-msg" id="newStudentPhotoMsg" aria-live="polite"></p>
+                <div class="student-modal-body">
+
+                    <div class="sm-section sm-photo-section">
+                        <div class="sp-photo-field">
+                            <div class="sp-photo-preview" id="newStudentPhotoPreview"><i class="fa-solid fa-user"></i></div>
+                            <div class="sp-photo-actions">
+                                <span class="sm-photo-title">Profile Picture</span>
+                                <label class="btn-outline" for="newStudentPhoto"><i class="fa-solid fa-camera"></i> Choose photo</label>
+                                <button type="button" class="sp-photo-remove" id="newStudentPhotoRemove" hidden>Remove</button>
+                                <input type="file" id="newStudentPhoto" accept="image/jpeg,image/png,image/webp" hidden>
+                                <p class="sp-photo-hint">JPG, PNG or WebP, up to 2 MB. Optional.</p>
+                                <p class="sp-photo-msg" id="newStudentPhotoMsg" aria-live="polite"></p>
+                            </div>
                         </div>
                     </div>
-                </div>                <div class="form-group"><label>Student ID</label><input type="text" id="newStudentId" placeholder="e.g., 2023-1-05394" required></div>
-                <div class="form-group"><label>Full Name</label><input type="text" id="newStudentName" placeholder="Enter the student full name" required></div>
-                <div class="form-group"><label>Gender</label><select id="newStudentGender"><option>Male</option><option>Female</option><option>Other</option></select></div>
-                <div class="form-group"><label>Year Level</label><select id="newStudentYearLevel" required></select></div>
-                <div class="form-group"><label>Section</label><select id="newStudentSection" required></select></div>
-                <div class="form-group"><label>Enrolled Subjects</label><select id="newStudentSubjects" multiple size="3"></select></div>
-                <div class="form-group">
-                    <label>RFID Tag Number</label>
-                    <div class="rfid-input-group">
-                        <input type="text" id="newStudentRfid" placeholder="No active card registered" readonly>
-                        <button type="button" class="btn-scan" id="startRfidRegistrationBtn"><i class="fa-solid fa-wifi"></i> Scan Tag</button>
+
+                    <div class="sm-section">
+                        <h4 class="sm-section-title"><i class="fa-solid fa-user-graduate"></i> Student Information</h4>
+                        <div class="sm-grid">
+                            <div class="form-group"><label>Student ID</label><input type="text" id="newStudentId" placeholder="e.g., 2023-1-05394" required></div>
+                            <div class="form-group"><label>Gender</label><select id="newStudentGender"><option>Male</option><option>Female</option><option>Other</option></select></div>
+                            <div class="form-group sm-full"><label>Full Name</label><input type="text" id="newStudentName" placeholder="Enter the student full name" required></div>
+                        </div>
                     </div>
+
+                    <div class="sm-section">
+                        <h4 class="sm-section-title"><i class="fa-solid fa-sitemap"></i> Academic Details</h4>
+                        <div class="sm-grid">
+                            <div class="form-group"><label>Year Level</label><select id="newStudentYearLevel" required></select></div>
+                            <div class="form-group"><label>Section</label><select id="newStudentSection" required></select></div>
+                            <div class="form-group sm-full"><label>Enrolled Subjects <span class="sm-label-hint">Ctrl / Cmd + click to select multiple</span></label><select id="newStudentSubjects" multiple size="3"></select></div>
+                        </div>
+                    </div>
+
+                    <div class="sm-section">
+                        <h4 class="sm-section-title"><i class="fa-solid fa-id-card"></i> RFID Card</h4>
+                        <div class="form-group">
+                            <label>RFID Tag Number</label>
+                            <div class="rfid-input-group">
+                                <input type="text" id="newStudentRfid" placeholder="No active card registered" readonly>
+                                <button type="button" class="btn-scan" id="startRfidRegistrationBtn"><i class="fa-solid fa-wifi"></i> Scan Tag</button>
+                            </div>
+                        </div>
+                    </div>
+
                 </div>
                 <div class="modal-actions"><button type="button" class="btn-outline" onclick="closeModal('addStudentModal')">Cancel</button><button type="submit" class="btn-primary">Save Student</button></div>
             </form>
         </div>
     </div>
 
-    <div class="modal-overlay" id="rfidScanModal">
-        <div class="modal-content rfid-modal-content">
-            <div class="modal-header" style="border: none; margin-bottom: 0; padding-bottom: 0;"><button class="modal-close" onclick="closeRfidModal()"><i class="fa-solid fa-xmark"></i></button></div>
+       <div class="modal-overlay" id="rfidScanModal">
+        <div class="modal-content rfid-modal-content" role="dialog" aria-modal="true" aria-labelledby="rfidModalTitle">
+            <div class="rfid-modal-header">
+                <div class="rfid-modal-heading">
+                    <span class="rfid-modal-icon"><i class="fa-solid fa-id-card"></i></span>
+                    <div>
+                        <h2 id="rfidModalTitle">Register RFID Tag</h2>
+                        <p>Link an ID card to this student.</p>
+                    </div>
+                </div>
+                <button type="button" class="modal-close" onclick="closeRfidModal()" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
             <div class="rfid-scan-body">
-                <div class="form-group" style="margin:0 24px 16px;"><label for="rfidDeviceSelect">ESP32 Device</label><select id="rfidDeviceSelect" class="filter-select" style="width:100%"></select></div>
-                <p id="rfidRegistrationMessage" style="text-align:center; padding:0 24px;" aria-live="polite"></p>
-                <div id="rfidWaitingState" class="rfid-state active"><div class="rfid-icon-pulse"><i class="fa-solid fa-wifi"></i></div><h2>Please Tap RFID</h2><p>Place the student's ID card on the scanner.</p></div>
-                <div id="rfidLoadingState" class="rfid-state"><div class="rfid-spinner"></div><h2>Reading Tag...</h2><p>Please do not remove the card.</p></div>
-                <div id="rfidSuccessState" class="rfid-state"><div class="rfid-icon-success"><i class="fa-solid fa-check"></i></div><h2>Tag Scanned!</h2><p id="scannedTagDisplay" class="scanned-tag-text"></p><button class="btn-primary" style="margin-top: 20px; width: 100%;" onclick="applyRfidTag()">Confirm Tag</button></div>
+                <div class="rfid-device-field">
+                    <label for="rfidDeviceSelect"><i class="fa-solid fa-microchip"></i> ESP32 Device</label>
+                    <select id="rfidDeviceSelect" class="filter-select"></select>
+                </div>
+
+                <p id="rfidRegistrationMessage" class="rfid-notice" aria-live="polite"></p>
+
+                <div class="rfid-stage">
+                    <div id="rfidWaitingState" class="rfid-state active"><div class="rfid-icon-pulse"><i class="fa-solid fa-wifi"></i></div><h2>Please Tap RFID</h2><p>Place the student's ID card on the scanner.</p></div>
+                    <div id="rfidLoadingState" class="rfid-state"><div class="rfid-spinner"></div><h2>Reading Tag...</h2><p>Please do not remove the card.</p></div>
+                    <div id="rfidSuccessState" class="rfid-state"><div class="rfid-icon-success"><i class="fa-solid fa-check"></i></div><h2>Tag Scanned!</h2><p id="scannedTagDisplay" class="scanned-tag-text"></p><button type="button" class="btn-primary rfid-confirm-btn" onclick="applyRfidTag()">Confirm Tag</button></div>
+                </div>
+            </div>
+        </div>
+    </div>
             </div>
         </div>
     </div>
@@ -234,10 +278,10 @@
     <script src="../Js/api.js"></script>
     <script src="../Js/global.js"></script>
     <script src="../Js/skeleton.js"></script>
-    <script src="../Js/student-photos.js"></script>
-    <script src="../Js/students.js"></script>
+    <!-- <script src="../Js/student-photos.js"></script> -->
+         <script src="../Js/students.js"></script>
     <script src="../Js/academic-manage.js"></script>
-    <script>
+    <script src="../Js/rfid-registration.js"></script>    <script>
     (function () {
         const backBtn = document.getElementById('backBtn');
         const backText = document.getElementById('backBtnText');

@@ -137,6 +137,29 @@ class DeviceApiController extends Controller
             return response()->json(['accepted' => false, 'message' => 'RFID registration request expired. Start registration again.'], 422);
         }
 
+        // Capture mode (no student yet): just read the card and hand the UID back.
+        if (!$command->student_id) {
+            if (RfidCard::where('uid', $uid)->exists()) {
+                // Keep the command open so another card can be tapped.
+                $command->update(['result' => ['uid' => $uid, 'error' => 'This card is already assigned to a student. Tap a different card.']]);
+                return response()->json(['accepted' => false, 'message' => 'Card already assigned to a student.'], 422);
+            }
+
+            $command->update([
+                'status'       => 'COMPLETED',
+                'completed_at' => now(),
+                'result'       => ['uid' => $uid],
+            ]);
+
+            return response()->json([
+                'accepted'     => true,
+                'message'      => 'Card read.',
+                'uid'          => $uid,
+                'student_name' => $uid, // shown on line 2 of the LCD
+            ]);
+        }
+
+
         if (!$command->student || $command->student->enrollment_status !== 'ACTIVE') {
             $command->update(['status' => 'FAILED', 'completed_at' => now(), 'result' => ['message' => 'Student is not active.']]);
             return response()->json(['accepted' => false, 'message' => 'Student is not active.'], 422);
