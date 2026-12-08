@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # IoT-Based Student Attendance Monitoring System Using RFID and ESP32
 
 This repository contains the existing HTML/CSS/JavaScript interface connected to a Laravel 12 REST API and MySQL database, plus ESP32 Arduino firmware.
@@ -58,3 +59,7 @@ The ESP32 authenticates using `X-DEVICE-KEY`:
 - `POST /api/device/scans`
 
 For local development the firmware uses HTTP over the local network. Use HTTPS with certificate validation for production deployment.
+=======
+# iot-attendance-tracking
+RFID SYSTEM BASE
+>>>>>>> b851eea1c5c8409dc7384817cddf4ae37eb3ca47
