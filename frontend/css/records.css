@@ -1,0 +1,2 @@
+/* Specific styles for Records Page */
+#records-table th { background-color: var(--c-bg-body); }

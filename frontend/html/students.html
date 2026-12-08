@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Students | OCC</title>
+    <link rel="stylesheet" href="../css/global.css">
+    <link rel="stylesheet" href="../css/students.css">
+       <link rel="stylesheet" href="../css/skeleton.css">
+    <link rel="stylesheet" href="../css/academic-manage.css">    
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+        <a href="dashboard.html" class="sidebar-brand">
+            <img src="../image/occLogo.png" alt="OCC Logo">
+            <div class="sidebar-brand-text"><h2>OCC Portal</h2><span>Attendance System</span></div>
+        </a>
+        <nav class="sidebar-menu">
+            <a href="dashboard.html" class="nav-item"><i class="fa-solid fa-border-all"></i> <span>Dashboard</span></a>
+                      <a href="students.html" class="nav-item active"><i class="fa-solid fa-user-graduate"></i> <span>Students</span></a>
+            <a href="academic.html" class="nav-item"><i class="fa-solid fa-sitemap"></i> <span>Academic Management</span></a>
+
+            <a href="tracking.html" class="nav-item"><i class="fa-solid fa-clipboard-user"></i> <span>Attendance Tracking</span></a>
+            <!-- <a href="records.html" class="nav-item"><i class="fa-solid fa-clock-rotate-left"></i> <span>Attendance Record</span></a>
+            <a href="settings.html" class="nav-item"><i class="fa-solid fa-gear"></i> <span>Settings</span></a> -->
+        </nav>
+        <div class="sidebar-bottom">
+            <a href="loginPage.html" class="nav-item logout"><i class="fa-solid fa-arrow-right-from-bracket"></i> <span>Logout</span></a>
+        </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+        <header class="top-header">
+            <div class="header-left">
+                <button class="sidebar-toggle" id="sidebarToggle"><i class="fa-solid fa-bars"></i></button>
+                <div class="search-bar"><i class="fa-solid fa-magnifying-glass"></i><input type="text" placeholder="Search..."></div>
+            </div>
+            <div class="header-right">
+                <button class="icon-btn"><i class="fa-regular fa-bell"></i></button>
+                <div class="user-profile"><div class="user-avatar">A</div><div class="user-info"><h4>Admin User</h4><p>Administrator</p></div></div>
+            </div>
+        </header>
+
+        <div class="page-content-wrapper">
+            <!-- STATIC PAGE HEADER -->
+            <div class="page-header">
+                <div class="header-title-group">
+                    <img src="../image/CIT-logo.png" alt="CIT Logo" class="dept-logo">
+                    <div>
+                        <h1>College of Information Technology</h1>
+                        <p id="pageSubtitle">Manage all registered CIT students.</p>
+                    </div>
+                </div>
+                
+                <div class="students-header-controls">
+                    <button class="btn-outline hidden" id="backBtn" onclick="handleBackNavigation()">
+                        <i class="fa-solid fa-arrow-left"></i> <span id="backBtnText">Back</span>
+                    </button>
+                    
+                    <select class="filter-select" id="studentsAcademicYearFilter" aria-label="Academic year"></select>
+                    <select class="filter-select" id="studentsYearLevelFilter" aria-label="Year level"></select>
+                    
+                                      <button class="btn-outline" id="manageBtn" type="button">
+                        <i class="fa-solid fa-pen-to-square"></i> <span id="manageBtnText">Manage Sections</span>
+                    </button>
+                    <button class="btn-primary" id="actionBtn" onclick="openModalBasedOnView()">
+                        <i class="fa-solid fa-plus" id="actionIcon"></i> <span id="actionBtnText">Add Section</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- VIEW 1: SECTIONS GRID -->
+            <div id="sectionsView"><div id="sectionsList"></div></div>
+
+            <!-- VIEW 2: SUBJECTS GRID -->
+            <div id="subjectsView" class="hidden">
+                <div class="subject-view-header"><h2 id="subjectViewTitle">Select a section</h2></div>
+                <div class="subjects-grid" id="subjectsList"></div>
+            </div>
+
+            <!-- VIEW 3: SUBJECT DETAIL (Tabs & Tables) -->
+            <div id="subjectDetailView" class="hidden">
+                <!-- TAB NAVIGATION -->
+                <div class="tabs-container">
+                    <button class="tab-btn active" id="tabStudentsBtn" onclick="switchTab('students')">
+                        <i class="fa-solid fa-users"></i> Enrolled Students
+                    </button>
+                    <button class="tab-btn" id="tabLogsBtn" onclick="switchTab('logs')">
+                        <i class="fa-solid fa-clipboard-list"></i> Attendance Logs
+                    </button>
+                </div>
+
+                <!-- TAB CONTENT: STUDENTS TABLE -->
+                <div id="tabContentStudents" class="tab-content active">
+                    <div class="students-list-header">
+                        <h3 id="studentsListTitle">Students Enrolled</h3>
+                    </div>
+                    <div class="panel-card">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Student ID</th>
+                                    <th>Full Name</th>
+                                    <th>Gender</th>
+                                    <th>RFID Tag</th>
+                                    <th>Total Att.</th>
+                                    <th>Absent</th>
+                                    <th>Time Out</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="studentsTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- TAB CONTENT: ATTENDANCE LOGS -->
+                <div id="tabContentLogs" class="tab-content hidden">
+                    <div class="logs-filters">
+                        <div class="filter-group">
+                            <label>Month</label>
+                            <select class="filter-select" id="logMonthSelect">
+                                                             <option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4">April</option><option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option><option value="9">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option>
+                            </select>
+                        </div>
+                        <div class="filter-group">
+                            <label>Date</label>
+                            <input type="date" class="filter-input" id="logDateInput">
+                        </div>
+                        <button class="btn-primary" onclick="renderAttendanceLogs()">Filter Logs</button>
+                    </div>
+
+                    <div class="panel-card">
+                        <table class="data-table" id="logsTable">
+                            <thead>
+                                <tr>
+                                    <th>Student ID</th>
+                                    <th>Full Name</th>
+                                    <th>Date</th>
+                                    <th>Time In</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="logsTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- MODALS -->
+    <div class="modal-overlay" id="addSectionModal">
+        <div class="modal-content">
+            <div class="modal-header"><h2>Add New Section</h2><button class="modal-close" onclick="closeModal('addSectionModal')"><i class="fa-solid fa-xmark"></i></button></div>
+            <form id="sectionForm">
+                <div class="form-group"><label>Year Level</label><select id="newSectionYearLevel" required></select></div>
+                <div class="form-group"><label>Academic Year</label><select id="newSectionAcademicYear" required></select></div>
+                <div class="form-group"><label>Section Name</label><input type="text" id="newSectionName" placeholder="e.g., A" required></div>
+                <div class="modal-actions"><button type="button" class="btn-outline" onclick="closeModal('addSectionModal')">Cancel</button><button type="submit" class="btn-primary">Save Section</button></div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="addSubjectModal">
+        <div class="modal-content">
+            <div class="modal-header"><h2>Add New Subject</h2><button class="modal-close" onclick="closeModal('addSubjectModal')"><i class="fa-solid fa-xmark"></i></button></div>
+            <form id="subjectForm">
+                <div class="form-group"><label>Subject Code</label><input type="text" id="newSubjectCode" required></div>
+                <div class="form-group"><label>Subject Name</label><input type="text" id="newSubjectName" required></div>
+                <div class="form-group"><label>Instructor</label><select id="newSubjectTeacher"></select></div>
+                <div class="form-group"><label>Units</label><input type="number" id="newSubjectUnits" min="0" max="20" value="3" required></div>
+                <div class="modal-actions"><button type="button" class="btn-outline" onclick="closeModal('addSubjectModal')">Cancel</button><button type="submit" class="btn-primary">Save Subject</button></div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="addStudentModal">
+        <div class="modal-content">
+            <div class="modal-header"><h2>Enroll New Student</h2><button class="modal-close" onclick="closeModal('addStudentModal')"><i class="fa-solid fa-xmark"></i></button></div>
+            <form id="studentForm" onsubmit="addNewStudent(event)">
+                <div class="form-group"><label>Student ID</label><input type="text" id="newStudentId" placeholder="e.g., 2023-1-05394" required></div>
+                <div class="form-group"><label>Full Name</label><input type="text" id="newStudentName" placeholder="Enter the student full name" required></div>
+                <div class="form-group"><label>Gender</label><select id="newStudentGender"><option>Male</option><option>Female</option><option>Other</option></select></div>
+                <div class="form-group"><label>Year Level</label><select id="newStudentYearLevel" required></select></div>
+                <div class="form-group"><label>Section</label><select id="newStudentSection" required></select></div>
+                <div class="form-group"><label>Enrolled Subjects</label><select id="newStudentSubjects" multiple size="3"></select></div>
+                <div class="form-group">
+                    <label>RFID Tag Number</label>
+                    <div class="rfid-input-group">
+                        <input type="text" id="newStudentRfid" placeholder="No active card registered" readonly>
+                        <button type="button" class="btn-scan" id="startRfidRegistrationBtn"><i class="fa-solid fa-wifi"></i> Scan Tag</button>
+                    </div>
+                </div>
+                <div class="modal-actions"><button type="button" class="btn-outline" onclick="closeModal('addStudentModal')">Cancel</button><button type="submit" class="btn-primary">Save Student</button></div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="rfidScanModal">
+        <div class="modal-content rfid-modal-content">
+            <div class="modal-header" style="border: none; margin-bottom: 0; padding-bottom: 0;"><button class="modal-close" onclick="closeRfidModal()"><i class="fa-solid fa-xmark"></i></button></div>
+            <div class="rfid-scan-body">
+                <div class="form-group" style="margin:0 24px 16px;"><label for="rfidDeviceSelect">ESP32 Device</label><select id="rfidDeviceSelect" class="filter-select" style="width:100%"></select></div>
+                <p id="rfidRegistrationMessage" style="text-align:center; padding:0 24px;" aria-live="polite"></p>
+                <div id="rfidWaitingState" class="rfid-state active"><div class="rfid-icon-pulse"><i class="fa-solid fa-wifi"></i></div><h2>Please Tap RFID</h2><p>Place the student's ID card on the scanner.</p></div>
+                <div id="rfidLoadingState" class="rfid-state"><div class="rfid-spinner"></div><h2>Reading Tag...</h2><p>Please do not remove the card.</p></div>
+                <div id="rfidSuccessState" class="rfid-state"><div class="rfid-icon-success"><i class="fa-solid fa-check"></i></div><h2>Tag Scanned!</h2><p id="scannedTagDisplay" class="scanned-tag-text"></p><button class="btn-primary" style="margin-top: 20px; width: 100%;" onclick="applyRfidTag()">Confirm Tag</button></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="../Js/config.js"></script>
+    <script src="../Js/api.js"></script>
+    <script src="../Js/global.js"></script>
+    <script src="../Js/skeleton.js"></script>
+    <script src="../Js/students.js"></script>
+    <script src="../Js/academic-manage.js"></script>
+    <script>
+    (function () {
+        const backBtn = document.getElementById('backBtn');
+        const backText = document.getElementById('backBtnText');
+        const views = {
+            sections: document.getElementById('sectionsView'),
+            subjects: document.getElementById('subjectsView'),
+            detail: document.getElementById('subjectDetailView'),
+        };
+        if (!backBtn) return;
+        const isOpen = el => el && !el.classList.contains('hidden');
+
+        function syncBackButton() {
+            if (isOpen(views.detail)) {
+                backBtn.classList.remove('hidden');
+                backText.textContent = 'Back to Subjects';
+            } else if (isOpen(views.subjects)) {
+                backBtn.classList.remove('hidden');
+                backText.textContent = 'Back to Sections';
+            } else {
+                backBtn.classList.add('hidden');
+            }
+        }
+
+        // Use students.js navigation if it exists; otherwise switch views here.
+        if (typeof window.handleBackNavigation !== 'function') {
+            window.handleBackNavigation = function () {
+                const target = isOpen(views.detail) ? 'subjects' : 'sections';
+                Object.entries(views).forEach(([key, el]) => el && el.classList.toggle('hidden', key !== target));
+            };
+        }
+
+        // Update the button whenever a view is shown or hidden.
+        const observer = new MutationObserver(syncBackButton);
+        Object.values(views).forEach(el => el && observer.observe(el, { attributes: true, attributeFilter: ['class'] }));
+        syncBackButton();
+    })();
+    </script>
+</body>
+</html>

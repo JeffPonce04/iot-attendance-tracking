@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Academic Management | OCC Attendance Tracking</title>
+  <link rel="stylesheet" href="../css/global.css">
+  <link rel="stylesheet" href="../css/students.css">
+  <link rel="stylesheet" href="../css/academic.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <a href="dashboard.html" class="sidebar-brand">
+      <img src="../image/occLogo.png" alt="OCC Logo">
+      <div class="sidebar-brand-text"><h2>OCC Portal</h2><span>Attendance System</span></div>
+    </a>
+    <nav class="sidebar-menu">
+      <a href="dashboard.html" class="nav-item"><i class="fa-solid fa-border-all"></i> <span>Dashboard</span></a>
+      <a href="students.html" class="nav-item"><i class="fa-solid fa-user-graduate"></i> <span>Students</span></a>
+      <a href="academic.html" class="nav-item active"><i class="fa-solid fa-sitemap"></i> <span>Academic Management</span></a>
+      <a href="tracking.html" class="nav-item"><i class="fa-solid fa-clipboard-user"></i> <span>Attendance Tracking</span></a>
+    </nav>
+    <div class="sidebar-bottom">
+      <a href="loginPage.html" class="nav-item logout"><i class="fa-solid fa-arrow-right-from-bracket"></i> <span>Logout</span></a>
+    </div>
+  </aside>
+
+  <main class="main-content">
+    <header class="top-header">
+      <div class="header-left">
+        <button class="sidebar-toggle" id="sidebarToggle" aria-label="Toggle sidebar"><i class="fa-solid fa-bars"></i></button>
+        <div class="search-bar"><i class="fa-solid fa-magnifying-glass"></i><input type="text" placeholder="Search..."></div>
+      </div>
+      <div class="header-right">
+        <button class="icon-btn" aria-label="Notifications"><i class="fa-regular fa-bell"></i></button>
+        <div class="user-profile">
+          <div class="user-avatar">A</div>
+          <div class="user-info"><h4>Admin</h4><p>Administrator</p></div>
+        </div>
+      </div>
+    </header>
+
+    <div class="page-content-wrapper academic-page">
+      <div class="page-header">
+        <div>
+          <h1>Academic Management</h1>
+          <p>Browse year levels, sections and subjects to review saved attendance sessions.</p>
+        </div>
+        <div class="header-actions">
+          <button class="btn-outline" id="reset-data" type="button" title="Reload records from the database">
+            <i class="fa-solid fa-rotate"></i> Refresh
+          </button>
+        </div>
+      </div>
+
+      <div class="academic-toolbar">
+        <nav id="breadcrumb" class="breadcrumb" aria-label="Breadcrumb"></nav>
+        <div class="filter-bar">
+          <label class="filter-field">
+            <span>Year level</span>
+            <select id="filter-semester"></select>
+          </label>
+          <label class="filter-field">
+            <span>Academic year</span>
+            <select id="filter-academic-year"></select>
+          </label>
+        </div>
+      </div>
+
+      <div class="flow">
+        <!-- Step 1: Year levels -->
+        <section class="flow-step">
+          <header class="flow-step-head">
+            <span class="step-num">1</span>
+            <div>
+              <h2>Year levels</h2>
+              <p class="step-hint">Choose a year level to see its sections.</p>
+            </div>
+          </header>
+          <div id="department-list" class="dept-grid"></div>
+        </section>
+
+        <!-- Step 2: Sections -->
+        <section class="flow-step">
+          <header class="flow-step-head">
+            <span class="step-num">2</span>
+            <div>
+              <h2>Sections</h2>
+              <p class="step-hint">Pick a section to list its subjects.</p>
+            </div>
+          </header>
+          <div id="subject-list" class="subject-grid"></div>
+        </section>
+
+        <!-- Step 3: Subjects -->
+        <section class="flow-step">
+          <header class="flow-step-head">
+            <span class="step-num">3</span>
+            <div>
+              <h2>Subjects</h2>
+              <p class="step-hint">Select a subject to see its attendance sessions.</p>
+            </div>
+          </header>
+          <div id="section-list" class="section-grid"></div>
+        </section>
+
+        <!-- Step 4: Attendance sessions -->
+        <section class="flow-step">
+          <header class="flow-step-head">
+            <span class="step-num">4</span>
+            <div>
+              <h2>Attendance sessions</h2>
+              <p class="step-hint">Open a saved session to review who attended.</p>
+            </div>
+          </header>
+          <div id="date-list" class="date-grid"></div>
+        </section>
+
+        <!-- Step 5: Attendance detail -->
+        <section class="flow-step">
+          <header class="flow-step-head">
+            <span class="step-num">5</span>
+            <div>
+              <h2>Attendance detail</h2>
+              <p class="step-hint">Student records for the selected session.</p>
+            </div>
+          </header>
+          <div id="attendance-detail"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="../Js/config.js"></script>
+  <script src="../Js/api.js"></script>
+  <script src="../Js/global.js"></script>
+  <script src="../Js/modules/academic.js"></script>
+</body>
+</html>

@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard | OCC Attendance Tracking</title>
+    
+    <link rel="stylesheet" href="../css/dashboard.css">
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+
+    <!-- SIDEBAR NAVIGATION -->
+    <aside class="sidebar">
+        <a href="#" class="sidebar-brand">
+            <img src="../image/occLogo.png" alt="OCC Logo">
+            <div class="sidebar-brand-text">
+                <h2>OCC Portal</h2>
+                <span>Attendance System</span>
+            </div>
+        </a>
+
+        <nav class="sidebar-menu">
+            <!-- Added data-target attributes to link to pages -->
+            <a href="#" class="nav-item active" data-target="page-dashboard">
+                <i class="fa-solid fa-border-all"></i> <span>Dashboard</span>
+            </a>
+            <a href="#" class="nav-item" data-target="page-students">
+                <i class="fa-solid fa-user-graduate"></i> <span>Students</span>
+            </a>
+            <a href="#" class="nav-item" data-target="page-tracking">
+                <i class="fa-solid fa-clipboard-user"></i> <span>Attendance Tracking</span>
+            </a>
+            <a href="academic.html" class="nav-item"><i class="fa-solid fa-sitemap"></i> <span>Academic Management</span></a>
+            <a href="#" class="nav-item" data-target="page-record">
+                <i class="fa-solid fa-clock-rotate-left"></i> <span>Attendance Record</span>
+            </a>
+            <!-- <a href="#" class="nav-item" data-target="page-settings">
+                <i class="fa-solid fa-gear"></i> <span>Settings</span>
+            </a> -->
+        </nav>
+
+        <div class="sidebar-bottom">
+            <a href="loginPage.html" class="nav-item logout">
+                <i class="fa-solid fa-arrow-right-from-bracket"></i> <span>Logout</span>
+            </a>
+        </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+        
+        <!-- Top Header (Global) -->
+        <header class="top-header">
+            <div class="header-left">
+                <div class="search-bar">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="text" placeholder="Search...">
+                </div>
+            </div>
+            
+            <div class="header-right">
+                <button class="icon-btn"><i class="fa-regular fa-bell"></i></button>
+                <button class="icon-btn"><i class="fa-regular fa-circle-question"></i></button>
+                <div class="user-profile">
+                    <div class="user-avatar">A</div>
+                    <div class="user-info">
+                        <h4>Admin User</h4>
+                        <p>Administrator</p>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- PAGE CONTENT WRAPPER -->
+        <div class="page-content-wrapper">
+
+            <!-- PAGE 1: DASHBOARD (Matching the image style) -->
+            <section id="page-dashboard" class="page-section active">
+                <div class="page-header">
+                    <div>
+                        <h1>CRM Dashboard</h1>
+                        <p>Overview of attendance and student metrics.</p>
+                    </div>
+                    <button class="btn-outline" id="homepageExportBtn"><i class="fa-solid fa-download"></i> Export Data</button>
+                </div>
+
+                <!-- Stat Cards -->
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-top">
+                            <span>Total Students</span>
+                            <i class="fa-solid fa-user-group"></i>
+                        </div>
+                        <div class="stat-value" id="homeTotalStudents">0</div>
+                        <div class="stat-trend positive">Active student records</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-top">
+                            <span>Present Today</span>
+                            <i class="fa-solid fa-user-check"></i>
+                        </div>
+                        <div class="stat-value" id="homePresentToday">0</div>
+                        <div class="stat-trend positive">Accepted Time In records today</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-top">
+                            <span>Absent Today</span>
+                            <i class="fa-solid fa-user-xmark"></i>
+                        </div>
+                        <div class="stat-value" id="homeAbsentToday">0</div>
+                        <div class="stat-trend negative">Closed-session absences today</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-top">
+                            <span>Late Arrivals</span>
+                            <i class="fa-solid fa-clock"></i>
+                        </div>
+                        <div class="stat-value" id="homeLateToday">0</div>
+                        <div class="stat-trend negative">Recorded late arrivals today</div>
+                    </div>
+                </div>
+
+                <!-- Bottom Grid (Chart & Recent Activity) -->
+                <div class="dashboard-grid">
+                    <div class="panel-card">
+                        <div class="panel-header">
+                            <h3>Attendance Overview</h3>
+                            <button class="btn-text">View All</button>
+                        </div>
+<div class="chart-placeholder" id="homepageOverviewBars" aria-label="Attendance overview from database"></div>
+                    </div>
+                    
+                    <div class="panel-card">
+                        <div class="panel-header">
+                            <h3>Recent Activity</h3>
+                            <button class="btn-text">View All</button>
+                        </div>
+                        <ul class="activity-list" id="homepageRecentActivity"><li><div class="activity-info"><p>Loading database activity...</p></div></li></ul>
+                    </div>
+                </div>
+            </section>
+
+            <!-- PAGE 2: STUDENTS -->
+            <section id="page-students" class="page-section">
+                <div class="page-header">
+                    <div>
+                        <h1>Student Directory</h1>
+                        <p>Manage and view all registered students.</p>
+                    </div>
+                    <button class="btn-primary" id="homepageAddStudentBtn"><i class="fa-solid fa-plus"></i> Add Student</button>
+                </div>
+                <div class="panel-card">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Student ID</th>
+                                <th>Name</th>
+                                <th>Year / Section</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="homepageStudentsTableBody"><tr><td colspan="4">Loading students from the database...</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- PAGE 3: ATTENDANCE TRACKING -->
+            <section id="page-tracking" class="page-section">
+                <div class="page-header">
+                    <div>
+                        <h1>Live Attendance Tracking</h1>
+                        <p>Real-time check-in monitoring.</p>
+                    </div>
+                </div>
+                <div class="panel-card" style="text-align: center; padding: 60px;">
+                    <i class="fa-solid fa-camera" style="font-size: 3rem; color: var(--c-gray-300); margin-bottom: 20px;"></i>
+                    <h3 id="homepageScannerTitle">Scanner Status</h3>
+                    <p id="homepageScannerStatus" style="color: var(--c-gray-500); margin-top: 10px;">Checking active session and ESP32 device status...</p>
+                    <a href="tracking.html" class="btn-primary" style="margin-top: 20px; width: auto; text-decoration:none;">Open Live Tracking</a>
+                </div>
+            </section>
+
+            <!-- PAGE 4: ATTENDANCE RECORD -->
+            <section id="page-record" class="page-section">
+                <div class="page-header">
+                    <div>
+                        <h1>Attendance Records</h1>
+                        <p>Historical data and logs.</p>
+                    </div>
+                    <button class="btn-outline" id="homepageExportRecordsBtn"><i class="fa-solid fa-download"></i> Export Excel</button>
+                </div>
+                <div class="panel-card">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Student Name</th>
+                                <th>Time In</th>
+                                <th>Time Out</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="homepageRecordsTableBody"><tr><td colspan="5">Loading attendance records from the database...</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- PAGE 5: SETTINGS -->
+            <section id="page-settings" class="page-section">
+                <div class="page-header">
+                    <div>
+                        <h1>System Settings</h1>
+                        <p>Configure application preferences.</p>
+                    </div>
+                </div>
+                <div class="panel-card" style="max-width: 600px;">
+                    <h3>General Settings</h3>
+                    <div class="input-group" style="margin-top: 20px;">
+                        <label>System Name</label>
+                        <div class="input-field"><input type="text" value="OCC Attendance Tracking"></div>
+                    </div>
+                    <div class="input-group">
+                        <label>Late Threshold (Minutes)</label>
+                        <div class="input-field"><input type="number" value="15"></div>
+                    </div>
+                    <button class="btn-primary" style="margin-top: 10px; width: auto;">Save Changes</button>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <script src="../Js/config.js"></script>
+    <script src="../Js/api.js"></script>
+    <script src="../Js/global.js"></script>
+    <script src="../Js/homepage.js"></script>
+</body>
+</html>

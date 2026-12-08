@@ -1,0 +1,382 @@
+/* =========================================
+   ACADEMIC MANAGEMENT
+   Neutral palette to match the rest of the portal (black & white).
+   Class names are unchanged so modules/academic.js keeps working.
+   ========================================= */
+.academic-page {
+  --ac-ink: #18181b;
+  --ac-text: #3f3f46;
+  --ac-muted: #71717a;
+  --ac-line: #e4e4e7;
+  --ac-line-strong: #d4d4d8;
+  --ac-subtle: #fafafa;
+  --ac-surface: #ffffff;
+  --ac-radius: 12px;
+}
+
+/* ---- Toolbar: breadcrumb + filters ---- */
+.academic-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 8px 0 28px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--ac-line);
+}
+
+.breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+  font-size: 13.5px;
+  color: var(--ac-muted);
+}
+.crumb-link { color: var(--ac-muted); text-decoration: none; }
+.crumb-link:hover, .crumb-link:focus-visible { color: var(--ac-ink); text-decoration: underline; }
+.crumb-sep { color: var(--ac-line-strong); }
+.crumb-current { font-weight: 600; color: var(--ac-ink); }
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.filter-field { display: grid; gap: 6px; }
+.filter-field span {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ac-muted);
+}
+.filter-bar select {
+  min-width: 180px;
+  padding: 9px 36px 9px 12px;
+  border: 1px solid var(--ac-line-strong);
+  border-radius: 8px;
+  background: var(--ac-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2371717a' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 12px center;
+  appearance: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ac-ink);
+  cursor: pointer;
+}
+.filter-bar select:hover { border-color: var(--ac-muted); }
+
+/* ---- Steps: numbered rail ---- */
+.flow { position: relative; }
+
+.flow-step {
+  position: relative;
+  padding: 0 0 36px 48px;
+}
+/* connecting line between step numbers */
+.flow-step::before {
+  content: "";
+  position: absolute;
+  left: 15px;
+  top: 34px;
+  bottom: 0;
+  width: 1px;
+  background: var(--ac-line);
+}
+.flow-step:last-child::before { display: none; }
+
+.flow-step-head { margin-bottom: 16px; }
+.flow-step-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ac-ink);
+}
+.step-num {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 31px;
+  height: 31px;
+  border-radius: 50%;
+  border: 1px solid var(--ac-line-strong);
+  background: var(--ac-surface);
+  color: var(--ac-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+}
+.step-hint { margin: 3px 0 0; color: var(--ac-muted); font-size: 13px; }
+
+/* A step that has content gets a filled number */
+.flow-step:has(.selected) .step-num {
+  background: var(--ac-ink);
+  border-color: var(--ac-ink);
+  color: #fff;
+}
+
+/* ---- Shared card base ---- */
+.dept-card,
+.subject-card,
+.section-card,
+.date-card {
+  position: relative;
+  background: var(--ac-surface);
+  border: 1px solid var(--ac-line);
+  border-radius: var(--ac-radius);
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--ac-text);
+  transition: border-color .15s ease, background-color .15s ease;
+}
+.dept-card:hover, .subject-card:hover, .section-card:hover, .date-card:hover {
+  border-color: var(--ac-muted);
+}
+.dept-card:focus-visible, .subject-card:focus-visible, .section-card:focus-visible, .date-card:focus-visible {
+  outline: 2px solid var(--ac-ink);
+  outline-offset: 2px;
+}
+.dept-card.selected, .subject-card.selected, .section-card.selected, .date-card.selected {
+  border-color: var(--ac-ink);
+  box-shadow: inset 0 0 0 1px var(--ac-ink);
+  background: var(--ac-subtle);
+}
+/* check mark on the selected card */
+.dept-card.selected::after, .subject-card.selected::after,
+.section-card.selected::after, .date-card.selected::after {
+  content: "\f00c";
+  font-family: "Font Awesome 6 Free";
+  font-weight: 900;
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ac-ink);
+  color: #fff;
+  font-size: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---- Year level cards ---- */
+.dept-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+.dept-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+}
+.dept-card-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--ac-ink);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.dept-card-body h3 { margin: 0 0 2px; font-size: 15px; font-weight: 600; color: var(--ac-ink); }
+.dept-card-body p { margin: 0; font-size: 12.5px; color: var(--ac-muted); line-height: 1.35; }
+.dept-card-count {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ac-text);
+}
+
+/* ---- Section cards (#subject-list) ---- */
+.subject-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 14px;
+}
+.subject-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+}
+.subject-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-right: 26px;
+}
+.subject-code {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ac-text);
+  background: #f4f4f5;
+  padding: 3px 9px;
+  border-radius: 6px;
+}
+.subject-name { margin: 0; font-size: 15px; color: var(--ac-ink); font-weight: 600; }
+.subject-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ac-muted);
+  padding-top: 10px;
+  border-top: 1px solid var(--ac-line);
+}
+.subject-meta div { display: flex; align-items: center; gap: 8px; }
+.subject-meta i { color: var(--ac-muted); width: 14px; font-size: 12px; }
+
+/* ---- Subject cards (#section-list) ---- */
+.section-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+}
+/* students.css also styles .section-card / .subject-card; reset them for this page */
+.academic-page .section-card,
+.academic-page .subject-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  height: auto;
+  min-height: 0;
+  padding: 18px;
+}
+.academic-page .section-card { gap: 0; }
+.academic-page .subject-card { gap: 10px; }
+.academic-page .section-card-header,
+.academic-page .section-card-meta,
+.academic-page .subject-card-header,
+.academic-page .subject-meta { width: 100%; }
+.section-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-right: 26px;
+}
+.section-card-header h4 { margin: 0; font-size: 15px; font-weight: 600; color: var(--ac-ink); }
+.section-card-meta {
+  list-style: none;
+  padding: 10px 0 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ac-muted);
+  border-top: 1px solid var(--ac-line);
+}
+.section-card-meta li { display: flex; align-items: center; gap: 8px; }
+.section-card-meta i { color: var(--ac-muted); width: 14px; font-size: 12px; }
+
+/* ---- Session cards ---- */
+.date-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
+}
+.date-card { padding: 16px 18px; }
+.date-card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--ac-ink);
+  font-size: 14px;
+  margin-bottom: 12px;
+  padding-right: 26px;
+}
+.date-card-header i { color: var(--ac-muted); }
+.date-card-stats { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+
+/* Attendance statuses keep color, softened */
+.stat { padding: 3px 9px; border-radius: 6px; font-weight: 500; }
+.stat.present { background: #ecfdf3; color: #067647; }
+.stat.late    { background: #fffaeb; color: #b54708; }
+.stat.absent  { background: #fef3f2; color: #b42318; }
+
+/* ---- Attendance detail ---- */
+#attendance-detail {
+  background: var(--ac-surface);
+  border: 1px solid var(--ac-line);
+  border-radius: var(--ac-radius);
+  padding: 20px;
+  overflow-x: auto;
+}
+#attendance-detail:has(> .empty-state:only-child) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.attendance-detail-title {
+  font-size: 15px;
+  margin: 0 0 14px;
+  color: var(--ac-ink);
+  font-weight: 600;
+}
+.attendance-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.attendance-table th {
+  text-align: left;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ac-muted);
+  padding: 10px 12px;
+  background: var(--ac-subtle);
+  border-bottom: 1px solid var(--ac-line);
+}
+.attendance-table td {
+  padding: 12px;
+  border-bottom: 1px solid #f4f4f5;
+  color: var(--ac-text);
+}
+.attendance-table tr:last-child td { border-bottom: 0; }
+
+/* ---- Badges ---- */
+.badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.badge.success { background: #ecfdf3; color: #067647; }
+.badge.danger  { background: #fef3f2; color: #b42318; }
+.badge.warning { background: #fffaeb; color: #b54708; }
+
+/* ---- Empty state ---- */
+.empty-state {
+  text-align: center;
+  padding: 26px 20px;
+  color: var(--ac-muted, #71717a);
+  background: transparent;
+  border: 1px dashed var(--ac-line-strong, #d4d4d8);
+  border-radius: var(--ac-radius, 12px);
+}
+.empty-state i { font-size: 22px; margin-bottom: 8px; display: block; color: var(--ac-line-strong, #d4d4d8); }
+.empty-state p { margin: 0; font-size: 13.5px; }
+
+/* ---- Motion & responsive ---- */
+@media (prefers-reduced-motion: reduce) {
+  .dept-card, .subject-card, .section-card, .date-card { transition: none; }
+}
+
+@media (max-width: 640px) {
+  .academic-toolbar { flex-direction: column; align-items: stretch; }
+  .filter-bar, .filter-field, .filter-bar select { width: 100%; }
+  .flow-step { padding-left: 40px; }
+  .dept-grid, .subject-grid, .section-grid, .date-grid { grid-template-columns: 1fr; }
+}

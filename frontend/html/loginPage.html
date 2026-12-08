@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login | OCC - Attendance Tracking</title>
+    
+    <!-- Stylesheets -->
+    <link rel="stylesheet" href="../css/login.css">
+    
+    <!-- External Resources -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+
+    <!-- Ambient Background Effects -->
+    <div class="ambient-glow glow-1"></div>
+    <div class="ambient-glow glow-2"></div>
+
+    <main class="login-container">
+        
+        <!-- LEFT SIDE: Branding & Visuals -->
+        <section class="brand-panel">
+            <div class="brand-content">
+                <!-- OCC Logo & Name Integration -->
+                <div class="logo-wrapper animate-item" style="--delay: 0.1s;">
+                    <a href="https://occ.edu.ph/" target="_blank" class="logo-link" title="Visit OCC Website">
+                        <img src="../image/occLogo.png" alt="OCC Logo" class="brand-logo">
+                    </a>
+                    <div class="brand-text">    
+                        <h1>Opol Community College</h1>
+                        <span>Empowering Mind, Transforming Future</span>
+                    </div>
+                </div>
+                
+                <h2 class="brand-headline animate-item" style="--delay: 0.2s;">
+                    Precision tracking for academic excellence.
+                </h2>
+                <p class="brand-subtext animate-item" style="--delay: 0.3s;">
+                    A secure, institutional-grade platform designed to streamline attendance monitoring and administrative oversight.
+                </p>
+            </div>
+            
+            <div class="brand-footer animate-item" style="--delay: 0.4s;">
+                <p>&copy; 2026 OCC IOT Final Project. All rights reserved.</p>
+            </div>
+        </section>
+
+        <!-- RIGHT SIDE: Login Form -->
+        <section class="form-panel">
+            <div class="form-wrapper">
+                
+                <header class="form-header animate-item" style="--delay: 0.2s;">
+                    <h2>Welcome back</h2>
+                    <p>Please enter your credentials to access the portal.</p>
+                </header>
+
+                <form action="#" method="POST" class="login-form" id="loginForm" novalidate>
+                    
+                    <!-- Email/ID Input -->
+                    <div class="input-group animate-item" style="--delay: 0.3s;">
+                        <label for="email">School ID</label>
+                        <div class="input-field">
+                            <i class="fa-regular fa-id-card input-icon"></i>
+                            <input type="text" id="email" placeholder="2023-1-05394" required autocomplete="username">
+                        </div>
+                        <span class="error-msg" id="emailError">Please enter your School ID or registered email address.</span>
+                    </div>
+
+                    <!-- Password Input -->
+                    <div class="input-group animate-item" style="--delay: 0.4s;">
+                        <label for="password">Password</label>
+                        <div class="input-field">
+                            <i class="fa-solid fa-lock input-icon"></i>
+                            <input type="password" id="password" placeholder="Enter your password" required autocomplete="current-password">
+                            <button type="button" class="toggle-password" onclick="togglePassword()" aria-label="Toggle password visibility">
+                                <i class="fa-regular fa-eye" id="eye-icon"></i>
+                            </button>
+                        </div>
+                        <span class="error-msg" id="passwordError">Password is required.</span>
+                    </div>
+
+                    <!-- Form Options -->
+                    <div class="form-options animate-item" style="--delay: 0.5s;">
+                        <label class="custom-checkbox">
+                            <input type="checkbox">
+                            <span class="checkmark"></span>
+                            <span class="label-text">Remember me</span>
+                        </label>
+                        <a href="#" class="forgot-link" onclick="openForgotModal(event)">Forgot Password?</a>
+                    </div>
+
+                    <!-- Submit Button -->
+                    <div class="animate-item" style="--delay: 0.6s;">
+                        <button type="submit" class="btn-submit">
+                            <span>Sign In</span>
+                            <i class="fa-solid fa-arrow-right btn-icon"></i>
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Updated Footer Link -->
+                <footer class="form-footer animate-item" style="--delay: 0.7s;">
+                    <p>Having trouble signing in? <a href="https://www.facebook.com/occbsitdepartment" target="_blank" rel="noopener noreferrer">Contact CIT Department</a></p>
+                </footer>
+                
+            </div>
+        </section>
+
+    </main>
+
+    <!-- =========================================
+         FORGOT PASSWORD MODAL
+         ========================================= -->
+    <div id="forgotPasswordModal" class="modal-overlay">
+        <div class="modal-content">
+            <button class="modal-close" onclick="closeForgotModal()"><i class="fa-solid fa-xmark"></i></button>
+            
+            <!-- STEP 1: Enter Email -->
+            <div id="step-1" class="modal-step active">
+                <div class="modal-icon"><i class="fa-regular fa-envelope"></i></div>
+                <h2>Reset Password</h2>
+                <p>Enter your registered email address to receive a secure password reset link.</p>
+                
+                <div class="input-group">
+                    <label for="resetEmail">Registered Email</label>
+                    <div class="input-field">
+                        <i class="fa-regular fa-envelope input-icon"></i>
+                        <input type="email" id="resetEmail" placeholder="name@occ.edu" required>
+                    </div>
+                    <span class="error-msg" id="resetEmailError">Please enter a valid registered email address.</span>
+                </div>
+                
+                <button class="btn-submit" onclick="sendOTP(event)">
+                    <span>Send Reset Link</span>
+                    <i class="fa-solid fa-paper-plane btn-icon"></i>
+                </button>
+            </div>
+
+            <p id="resetLinkMessage" style="margin-top:16px; color: var(--c-success); font-size:0.9rem;" aria-live="polite"></p>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="../Js/config.js"></script>
+    <script src="../Js/api.js"></script>
+    <script src="../Js/login.js"></script>
+</body>
+</html>

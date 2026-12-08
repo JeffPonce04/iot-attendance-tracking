@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Tracking | OCC</title>
+    <link rel="stylesheet" href="../css/global.css">
+    <link rel="stylesheet" href="../css/tracking.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <!-- ===== [SIDEBAR] ===== -->
+    <aside class="sidebar">
+        <a href="dashboard.html" class="sidebar-brand">
+            <img src="../image/occLogo.png" alt="OCC Logo">
+            <div class="sidebar-brand-text"><h2>OCC Portal</h2><span>Attendance System</span></div>
+        </a>
+        <nav class="sidebar-menu">
+            <a href="dashboard.html" class="nav-item"><i class="fa-solid fa-border-all"></i> <span>Dashboard</span></a>
+
+              <a href="students.html" class="nav-item"><i class="fa-solid fa-user-graduate"></i> <span>Students</span></a>
+
+            <a href="academic.html" class="nav-item"><i class="fa-solid fa-sitemap"></i> <span>Academic Management</span></a>
+
+            <a href="tracking.html" class="nav-item active"><i class="fa-solid fa-clipboard-user"></i> <span>Attendance Tracking</span></a>
+            <!-- <a href="records.html" class="nav-item"><i class="fa-solid fa-clock-rotate-left"></i> <span>Attendance Record</span></a>
+            <a href="settings.html" class="nav-item"><i class="fa-solid fa-gear"></i> <span>Settings</span></a> -->
+        </nav>
+        <div class="sidebar-bottom">
+            <a href="loginPage.html" class="nav-item logout"><i class="fa-solid fa-arrow-right-from-bracket"></i> <span>Logout</span></a>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <!-- ===== [TOP HEADER] ===== -->
+        <header class="top-header sticky-top">
+            <div class="header-left">
+                <button class="sidebar-toggle" id="sidebarToggle"><i class="fa-solid fa-bars"></i></button>
+                <div class="search-bar"><i class="fa-solid fa-magnifying-glass"></i><input type="text" placeholder="Search..."></div>
+            </div>
+            <div class="header-right">
+                <button class="icon-btn"><i class="fa-regular fa-bell"></i></button>
+                <div class="user-profile"><div class="user-avatar">A</div><div class="user-info"><h4>Admin User</h4><p>Administrator</p></div></div>
+            </div>
+        </header>
+
+        <div class="page-content-wrapper">
+            <!-- ===== [PAGE HEADER] ===== -->
+            <div class="page-header sticky-page-header">
+                <div><h1>Live Tracking</h1><p>Scan student ID to record attendance.</p></div>
+            </div>
+
+            <div class="tracker-layout">
+
+                <!-- ===== [1 · SESSION CONFIGURATION] ===== -->
+                <div class="session-setup-card" id="sessionSetupCard">
+                    <div class="card-header">
+                        <h3><i class="fa-solid fa-sliders"></i> Session Configuration</h3>
+                        <button class="btn-icon-toggle" id="toggleSetupBtn" title="Hide/Show Settings">
+                            <i class="fa-solid fa-chevron-up"></i>
+                        </button>
+                    </div>
+
+                    <div class="card-body" id="setupFormBody">
+                        <div class="setup-grid">
+                            <div class="form-group">
+                                <label for="academicYearSelect"><i class="fa-regular fa-calendar-check"></i> Academic Year</label>
+                                <select id="academicYearSelect" class="form-control" required><option value="">— Select Academic Year —</option></select>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="yearSelect"><i class="fa-solid fa-layer-group"></i> Year Level</label>
+                                <select id="yearSelect" class="form-control">
+                                    <option value="">— Select Year —</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="sectionSelect"><i class="fa-solid fa-users"></i> Section</label>
+                                <select id="sectionSelect" class="form-control">
+                                    <option value="">— Select Section —</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="subjectSelect"><i class="fa-regular fa-bookmark"></i> Subject</label>
+                                <select id="subjectSelect" class="form-control" disabled>
+                                    <option value="">— Select Section First —</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="teacherSelect"><i class="fa-regular fa-user"></i> Teacher</label>
+                                <select id="teacherSelect" class="form-control"><option value="">— Optional —</option></select>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="deviceSelect"><i class="fa-solid fa-microchip"></i> ESP32 Device</label>
+                                <select id="deviceSelect" class="form-control" required><option value="">— Select Device —</option></select>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="dateInput"><i class="fa-regular fa-calendar"></i> Date</label>
+                                <input type="date" id="dateInput" class="form-control">
+                            </div>
+
+                            <div class="form-group">
+                                <label for="timeStartInput"><i class="fa-regular fa-clock"></i> Start Time</label>
+                                <input type="time" id="timeStartInput" class="form-control">
+                            </div>
+
+                            <div class="form-group">
+                                <label for="timeEndInput"><i class="fa-solid fa-clock"></i> End Time</label>
+                                <input type="time" id="timeEndInput" class="form-control">
+                            </div>
+
+                            <div class="form-group">
+                                <label for="attendanceTypeSelect"><i class="fa-solid fa-right-left"></i> Attendance Type</label>
+                                <select id="attendanceTypeSelect" class="form-control" required><option value="TIME_IN">Time In</option><option value="TIME_OUT">Time Out</option></select>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="gracePeriodInput"><i class="fa-regular fa-hourglass-half"></i> Grace Period (minutes)</label>
+                                <input type="number" id="gracePeriodInput" class="form-control" min="0" max="180" value="15" required>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ===== [2 · SCANNER CONTROL] ===== -->
+                <div class="panel-card tracker-box">
+                    <div class="server-clock" id="serverClock" aria-live="off">
+                        <i class="fa-regular fa-clock"></i> <span>Syncing time…</span>
+                    </div>
+                    <div class="scanner-status-badge" id="scannerStatusBadge">                        <i class="fa-solid fa-circle"></i>
+                        <span id="scannerStatusText">Scanner Inactive</span>
+                    </div>
+
+                    <div class="scanner-icon-wrapper" id="scannerIconWrapper">
+                        <i class="fa-solid fa-camera-retro scanner-icon"></i>
+                        <div class="scanner-ring"></div>
+                    </div>
+
+                    <h2 id="scannerTitle">Scanner Ready</h2>
+                    <p id="scannerInstruction">Configure your session above, then activate the scanner.</p>
+
+                    <div class="action-buttons-container">
+                        <button class="btn-primary-activate" id="activateBtn" type="button" onclick="toggleScanner()">
+                            <i class="fa-solid fa-qrcode"></i> Activate Scanner
+                        </button>
+
+                        <!-- [DONE BUTTON] appears after deactivating the scanner -->
+                        <button class="btn-done" id="doneBtn" type="button">
+                            <i class="fa-solid fa-flag-checkered"></i> Done – View Summary
+                        </button>
+
+                    </div>
+
+                    <p class="schedule-hint" id="scheduleHint" hidden></p>
+                    <div id="scan-result" class="scan-result"></div>                </div>
+
+                <!-- ===== [3 · MODAL: BACKDROP + TOAST] ===== -->
+                <div class="modal-backdrop" id="modalBackdrop"></div>
+                <div class="save-toast" id="saveToast"></div>
+
+                <!-- ===== [4 · MODAL: SESSION SUMMARY] ===== -->
+                <div class="summary-card" id="summaryCard" role="dialog" aria-modal="true" aria-label="Session Summary">
+
+                    <!-- header: title + Save + New Session -->
+                    <div class="summary-head">
+                        <div>
+                            <h3><i class="fa-solid fa-chart-pie"></i> Session Summary</h3>
+                            <p id="summaryMeta"></p>
+                        </div>
+                        <button class="btn-save" id="saveBtn" type="button">
+                            <i class="fa-solid fa-floppy-disk"></i> Save
+                        </button>
+                        <button class="btn-new-session" id="newSessionBtn" type="button">
+                            <i class="fa-solid fa-rotate-right"></i> New Session
+                        </button>
+                    </div>
+
+                    <button class="modal-close" id="modalCloseBtn" type="button" aria-label="Close">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+
+                    <!-- stat tiles -->
+                    <div class="summary-stats">
+                        <div class="sum-tile present"><i class="fa-solid fa-user-check"></i><strong id="sumPresent">0</strong><span>Present</span></div>
+                        <div class="sum-tile late"><i class="fa-solid fa-clock"></i><strong id="sumLate">0</strong><span>Late</span></div>
+                        <div class="sum-tile absent"><i class="fa-solid fa-user-xmark"></i><strong id="sumAbsent">0</strong><span>Absent</span></div>
+                        <div class="sum-tile rate"><i class="fa-solid fa-percent"></i><strong id="sumRate">0%</strong><span>Attendance Rate</span></div>
+                    </div>
+
+                    <!-- segmented bar -->
+                    <div class="summary-bar">
+                        <div class="seg present" id="segPresent"></div>
+                        <div class="seg late" id="segLate"></div>
+                        <div class="seg absent" id="segAbsent"></div>
+                    </div>
+
+                    <!-- empty-session notice -->
+                    <div class="summary-note" id="summaryNote" hidden>
+                        <i class="fa-solid fa-circle-info"></i>
+                        <span>No scans were recorded in this session, so every student is marked <b>Absent</b>.</span>
+                    </div>
+
+                    <!-- filter pills -->
+                    <div class="summary-filters" id="summaryFilters">
+                        <button type="button" class="active" data-filter="all">All <b id="cntAll">0</b></button>
+                        <button type="button" data-filter="Present">Present <b id="cntPresent">0</b></button>
+                        <button type="button" data-filter="Late">Late <b id="cntLate">0</b></button>
+                        <button type="button" data-filter="Absent">Absent <b id="cntAbsent">0</b></button>
+                    </div>
+
+                    <!-- students table -->
+                    <div class="table-responsive">
+                        <table class="attendance-table">
+                            <thead>
+                                <tr><th>#</th><th>Student ID</th><th>Name</th><th>Time In</th><th>Status</th></tr>
+                            </thead>
+                            <tbody id="summaryTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ===== [5 · LIVE ATTENDANCE FEED] ===== -->
+                <div class="attendance-table-wrapper">
+                    <div class="table-header-row">
+                        <h3><i class="fa-regular fa-clipboard"></i> Live Attendance Feed <span class="live-pill"><i></i> LIVE</span></h3>
+                        <span class="badge-count" id="recordCount">0 Scans</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="attendance-table">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Student ID</th>
+                                    <th>Name</th>
+                                    <th id="feedTimeHeader">Scan Time</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="attendanceTableBody">
+                                <tr class="empty-row">
+                                    <td colspan="5"><i class="fa-solid fa-inbox"></i> No records yet. Activate the scanner to begin.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <script src="../Js/config.js"></script>
+    <script src="../Js/api.js"></script>
+    <script src="../Js/global.js"></script>
+    <script src="../Js/tracking.js"></script>
+    <script>
+    (function () {
+        const TZ = 'Asia/Manila'; // must match APP_TIMEZONE in Laravel .env
+        let offset = 0;           // server clock minus browser clock (ms)
+
+        const clock = document.querySelector('#serverClock span');
+        const hint = document.getElementById('scheduleHint');
+        const btn = document.getElementById('activateBtn');
+        const dateInput = document.getElementById('dateInput');
+        const startInput = document.getElementById('timeStartInput');
+        const endInput = document.getElementById('timeEndInput');
+
+        const serverNow = () => new Date(Date.now() + offset);
+        const partsFmt = new Intl.DateTimeFormat('en-CA', {
+            timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit', hour12: false,
+        });
+        function serverParts() {
+            const p = Object.fromEntries(partsFmt.formatToParts(serverNow()).map(x => [x.type, x.value]));
+            return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour === '24' ? '00' : p.hour}:${p.minute}` };
+        }
+        function to12(hhmm) {
+            const [h, m] = hhmm.split(':').map(Number);
+            return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+        }
+
+        async function syncTime() {
+            try {
+                const sent = Date.now();
+                const res = await apiRequest('/health');
+                const received = Date.now();
+                if (res.server_time) offset = new Date(res.server_time).getTime() - (sent + received) / 2;
+            } catch (_) { /* keep last offset; the server still enforces the rule */ }
+        }
+
+        // Returns a message when the scanner must not start yet, otherwise null.
+        function scheduleProblem() {
+            const date = dateInput.value, start = startInput.value, end = endInput.value;
+            if (!date || !start || !end) return null; // tracking.js validates empty fields
+            const now = serverParts();
+            if (date < now.date) return 'This date has already passed. Choose today or a later date.';
+            if (date > now.date) return `This session is set for ${date}. You can start it on that day.`;
+            if (now.time < start) return `This session starts at ${to12(start)}. It's ${to12(now.time)} now, so the scanner can't start yet.`;
+            if (now.time > end) return `This session ended at ${to12(end)}. Set a new time to continue.`;
+            return null;
+        }
+
+        const isActivateMode = () => btn && /activate/i.test(btn.textContent);
+
+        function tick() {
+            clock.textContent = serverNow().toLocaleString('en-US', {
+                timeZone: TZ, weekday: 'short', month: 'short', day: 'numeric',
+                hour: 'numeric', minute: '2-digit', second: '2-digit',
+            });
+            const problem = isActivateMode() ? scheduleProblem() : null;
+            hint.hidden = !problem;
+            hint.textContent = problem || '';
+            btn?.classList.toggle('is-blocked', !!problem);
+            btn?.setAttribute('aria-disabled', problem ? 'true' : 'false');
+        }
+
+        // Stop tracking.js from activating when the schedule doesn't allow it.
+        document.addEventListener('click', event => {
+            if (!event.target.closest('#activateBtn') || !isActivateMode()) return;
+            const problem = scheduleProblem();
+            if (problem) {
+                event.preventDefault();
+                event.stopPropagation();
+                hint.hidden = false;
+                hint.textContent = problem;
+            }
+        }, true);
+
+        syncTime().then(tick);
+        setInterval(tick, 1000);
+        setInterval(syncTime, 5 * 60 * 1000); // re-sync every 5 minutes
+    })();
+    </script></body>
+</html>

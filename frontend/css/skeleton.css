@@ -1,0 +1,74 @@
+/* =========================================
+   SKELETON LOADING – Students page
+   Uses global.css tokens when present, with safe fallbacks.
+   ========================================= */
+
+.sk-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 20px;
+}
+
+.sk-card {
+    background: var(--c-white, #ffffff);
+    border: 1px solid var(--c-gray-200, #e5e7eb);
+    border-radius: 14px;
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.sk-card-top {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 6px;
+}
+
+.sk-card-top > div {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sk-line {
+    display: block;
+    height: 12px;
+    border-radius: 6px;
+    background: var(--c-gray-100, #eef0f3);
+    position: relative;
+    overflow: hidden;
+}
+
+.sk-line.sk-lg { height: 16px; }
+.sk-line.sk-pill { height: 22px; border-radius: 999px; }
+.sk-line.sk-box { width: 44px !important; height: 44px; border-radius: 12px; flex-shrink: 0; }
+
+.sk-line::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
+    animation: sk-shimmer 1.3s ease-in-out infinite;
+}
+
+.sk-row td {
+    padding-top: 16px;
+    padding-bottom: 16px;
+}
+
+@keyframes sk-shimmer {
+    to { transform: translateX(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sk-line::after { animation: none; }
+}
+
+/* Grouped sections skeleton (matches "1st Year - Sections" layout) */
+.sk-group { margin-bottom: 32px; }
+.sk-heading { margin-bottom: 18px; }
+.sk-group .sk-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }

@@ -1,0 +1,554 @@
+============================================================
+RFID STUDENT ATTENDANCE SYSTEM - COMPLETE SETUP GUIDE
+ESP32 + RC522 + PHP LARAVEL REST API + MYSQL + HTML/CSS/JS
+============================================================
+
+IMPORTANT
+---------
+This project has no hardcoded frontend students, mock attendance,
+simulated scans, or random dashboard statistics. The web interface
+loads records from the Laravel API and MySQL database.
+
+The database seeders create starter academic records, an administrator
+account and one ESP32 device. No fake RFID UID is created. RFID UIDs
+must be read from actual physical RC522-compatible cards.
+
+------------------------------------------------------------
+1. REQUIRED SOFTWARE
+------------------------------------------------------------
+
+PC / BACKEND
+- Windows 10/11
+- PHP 8.2 or newer
+- Composer 2
+- MySQL 8 or MariaDB (XAMPP is acceptable)
+- Required PHP extensions: pdo_mysql, mbstring, openssl, tokenizer, xml, ctype, fileinfo, bcmath, gd, zip, iconv, simplexml and xmlreader
+- VS Code (recommended)
+- Browser (Chrome / Edge)
+
+FRONTEND
+- VS Code Live Server extension OR Python 3 for a local static server
+- No npm installation is required for the current HTML/CSS/JavaScript UI.
+
+ARDUINO / ESP32
+- Arduino IDE 2.x
+- ESP32 board package
+- MFRC522 library
+- LiquidCrystal_I2C library
+- ESP32Servo library
+- ArduinoJson 7.x
+
+------------------------------------------------------------
+2. PROJECT FOLDER STRUCTURE
+------------------------------------------------------------
+
+Iot-attendance-tracking/
+  backend/       Laravel API, migrations, models, controllers, seeders
+  frontend/      HTML5, CSS3 and JavaScript web interface
+  firmware/      Arduino IDE .ino and Notepad .txt source
+  SETUP_GUIDE_NOTEPAD.txt
+  README.md
+
+------------------------------------------------------------
+3. CREATE THE MYSQL DATABASE
+------------------------------------------------------------
+
+1. Start MySQL using XAMPP or your installed MySQL service.
+2. Open phpMyAdmin or MySQL Workbench.
+3. Create a database named:
+
+   rfid_attendance
+
+4. Use utf8mb4 / utf8mb4_unicode_ci if asked.
+5. Do not manually create the tables. Laravel migrations will create them.
+
+------------------------------------------------------------
+4. CONFIGURE THE LARAVEL BACKEND
+------------------------------------------------------------
+
+Open PowerShell or CMD in:
+
+   Iot-attendance-tracking\backend
+
+A. Install Laravel dependencies:
+
+   composer install
+
+If Composer reports missing PHP extensions, enable them in the active php.ini file and verify with `php -m`. Excel import/export requires the PHP ZIP/XML/GD-related extensions listed above.
+
+B. Create the environment file:
+
+   Copy-Item .env.example .env
+
+   If using CMD instead of PowerShell:
+
+   copy .env.example .env
+
+C. Generate the Laravel application key:
+
+   php artisan key:generate
+
+D. Open backend\.env and verify these values:
+
+   APP_ENV=local
+   APP_DEBUG=true
+   APP_URL=http://127.0.0.1:8000
+   APP_TIMEZONE=Asia/Manila
+
+   DB_CONNECTION=mysql
+   DB_HOST=127.0.0.1
+   DB_PORT=3306
+   DB_DATABASE=rfid_attendance
+   DB_USERNAME=root
+   DB_PASSWORD=
+
+   RFID_ADMIN_EMAIL=admin@rfid.local
+   RFID_ADMIN_PASSWORD=YourOwnStrongPassword12!
+
+   RFID_DEVICE_API_KEY=YourOwnLongDeviceKey_AtLeast32Characters
+
+Use your actual MySQL username/password. The administrator password
+must contain at least 12 characters. The device API key must contain
+at least 32 characters.
+
+You may leave RFID_ADMIN_PASSWORD and RFID_DEVICE_API_KEY blank.
+If left blank, the seeders generate strong one-time values and print
+them in the terminal. COPY THE GENERATED VALUES WHEN THEY APPEAR.
+The device key is stored as a SHA-256 hash and cannot be viewed later.
+
+E. Run the migrations and seeders:
+
+   php artisan migrate --seed
+
+This creates:
+- Administrator user
+- Academic year 2026-2027
+- 1st Year to 4th Year
+- Starter sections and subjects
+- ESP32-ENTRY-01 device and its API key hash
+
+It does NOT create a fake RFID UID or a default student.
+
+OPTIONAL TEST STUDENT
+---------------------
+If you want one test student record in the database, run:
+
+   php artisan db:seed --class=DemoStudentSeeder
+
+This creates TEST-0001 / RFID Test Student and enrolls it in the
+starter subjects. It still does not create a fake RFID UID. Register
+an actual card through the web system.
+
+F. Check API routes:
+
+   php artisan route:list --path=api
+
+G. Start the backend so devices on your local network can connect:
+
+   php artisan serve --host=0.0.0.0 --port=8000
+
+Keep this terminal open.
+
+Test the API in a browser:
+
+   http://127.0.0.1:8000/api/health
+
+Expected response includes:
+   "ok": true
+
+------------------------------------------------------------
+5. START THE FRONTEND
+------------------------------------------------------------
+
+OPTION A - VS CODE LIVE SERVER (RECOMMENDED)
+
+1. Open the Iot-attendance-tracking folder in VS Code.
+2. Right-click:
+
+   frontend/html/loginPage.html
+
+3. Select "Open with Live Server".
+4. The page may open at an address similar to:
+
+   http://127.0.0.1:5500/html/loginPage.html
+
+OPTION B - PYTHON STATIC SERVER
+
+Open PowerShell in the frontend folder:
+
+   python -m http.server 5500
+
+Then open:
+
+   http://127.0.0.1:5500/html/loginPage.html
+
+The frontend API address is configured in:
+
+   frontend/js/config.js
+
+Default:
+
+   API_BASE_URL: http://127.0.0.1:8000/api
+
+If you change the backend port or address, update this file.
+
+LOGIN
+-----
+Use the administrator email and password entered in backend\.env.
+If you left the password blank, use the one-time generated password
+printed by php artisan migrate --seed.
+
+There is no fixed test password in the frontend.
+
+------------------------------------------------------------
+6. CONNECT THE ESP32 TO THE LARAVEL API
+------------------------------------------------------------
+
+IMPORTANT: The ESP32 must use your computer's LOCAL NETWORK IPv4
+ADDRESS. Do not use 127.0.0.1 or localhost in the Arduino sketch.
+Those addresses refer to the ESP32 itself, not your computer.
+
+A. Find your computer's LAN IP:
+
+   ipconfig
+
+Look for the active Wi-Fi adapter IPv4 address.
+Example only: 192.168.1.10
+
+B. Open:
+
+   firmware\Arduino_ESP32_RFID_Attendance.ino
+
+C. Update these values:
+
+   const char* WIFI_SSID = "YOUR_WIFI_NAME";
+   const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
+
+   const char* API_BASE_URL = "http://192.168.1.10:8000/api";
+
+Replace 192.168.1.10 with the real IPv4 address shown by ipconfig.
+
+D. Copy the device key printed by the DeviceSeeder and paste it here:
+
+   const char* DEVICE_API_KEY =
+       "PASTE_YOUR_ESP32_DEVICE_API_KEY_HERE";
+
+The key must belong to the ESP32-ENTRY-01 device. If you create another
+device in the web interface, use the API key returned for that device.
+
+E. Allow TCP port 8000 through Windows Firewall for your private
+network if the ESP32 cannot reach the computer.
+
+F. Ensure:
+- ESP32 and computer are connected to the same Wi-Fi/LAN.
+- Use a 2.4 GHz Wi-Fi network; common ESP32 boards do not connect to 5 GHz-only Wi-Fi.
+- Laravel server is running with --host=0.0.0.0.
+- Computer does not enter sleep mode during attendance.
+- The API URL uses the correct computer LAN IP.
+
+For public production deployment, use HTTPS and a trusted certificate.
+The example sketch uses plain HTTP for local LAN development only.
+
+------------------------------------------------------------
+7. ARDUINO IDE LIBRARY AND BOARD SETUP
+------------------------------------------------------------
+
+A. Install ESP32 board support:
+
+1. Open Arduino IDE.
+2. Open File > Preferences.
+3. Add the Espressif ESP32 Boards Manager URL if it is not already
+   configured.
+4. Open Tools > Board > Boards Manager.
+5. Search for "esp32" and install "esp32 by Espressif Systems".
+6. Select Tools > Board > ESP32 Arduino > ESP32 Dev Module.
+
+B. Install libraries using Sketch > Include Library > Manage Libraries:
+
+- MFRC522 by GithubCommunity / Miguel Balboa
+- LiquidCrystal_I2C
+- ESP32Servo
+- ArduinoJson (version 7.x)
+
+C. Open the .ino file:
+
+   firmware\Arduino_ESP32_RFID_Attendance.ino
+
+D. Select the correct COM port and upload speed.
+E. Open Serial Monitor at 115200 baud.
+
+------------------------------------------------------------
+8. HARDWARE PIN CONNECTION GUIDE
+------------------------------------------------------------
+
+ESP32 <-> RC522 RFID READER
+---------------------------
+RC522 SDA / SS  -> ESP32 GPIO 5
+RC522 SCK       -> ESP32 GPIO 18
+RC522 MOSI      -> ESP32 GPIO 23
+RC522 MISO      -> ESP32 GPIO 19
+RC522 IRQ       -> Not connected
+RC522 GND       -> ESP32 GND
+RC522 RST       -> ESP32 GPIO 4
+RC522 3.3V      -> ESP32 3V3
+
+WARNING: RC522 is a 3.3V device. Do not connect its VCC to 5V.
+
+ESP32 <-> 16x2 I2C LCD
+----------------------
+LCD GND -> ESP32 GND
+LCD VCC -> Suitable regulated supply for your LCD module
+LCD SDA -> ESP32 GPIO 21
+LCD SCL -> ESP32 GPIO 22
+
+Many I2C LCD backpacks are powered by 5V and may pull SDA/SCL up to
+5V. ESP32 GPIO is not 5V tolerant. Use a bidirectional I2C logic-level
+shifter when the LCD module's pull-ups are connected to 5V. Confirm
+your LCD module's voltage and pull-up arrangement before connecting.
+
+ESP32 <-> LEDs
+--------------
+Red LED 1 (Power)    -> GPIO 32 through 220-330 ohm resistor
+Red LED 2 (Error)    -> GPIO 33 through 220-330 ohm resistor
+Green LED (Ready)    -> GPIO 26 through 220-330 ohm resistor
+Orange LED (Success) -> GPIO 25 through 220-330 ohm resistor
+
+Connect each LED cathode to GND. Confirm LED polarity.
+
+ESP32 <-> BUZZER
+----------------
+Buzzer positive -> GPIO 27 (use a suitable transistor driver if the
+                   buzzer current exceeds safe GPIO limits)
+Buzzer negative -> GND
+
+ESP32 <-> OPTIONAL SERVO
+------------------------
+Servo signal -> GPIO 15
+Servo VCC    -> Separate regulated 5V supply
+Servo GND    -> Supply GND and ESP32 GND (common ground)
+
+Do not power a servo from the ESP32 3.3V pin. The servo can draw
+current spikes that reset or damage the board. Use a suitable external
+5V supply. The firmware defaults to USE_SERVO_GATE = false. Set it to
+true only after the servo and gate mechanism are installed and tested.
+
+------------------------------------------------------------
+9. HOW THE REAL RFID WORKFLOW WORKS
+------------------------------------------------------------
+
+REGISTER A STUDENT
+1. Sign in to the web application.
+2. Open Student Management.
+3. Add a student and assign the year level, section and subjects.
+4. Save the student.
+
+REGISTER A PHYSICAL RFID CARD
+1. Open the student record.
+2. Click Scan RFID.
+3. Select the ESP32 reader.
+4. Click Start RFID Registration.
+5. The Laravel backend queues a registration command.
+6. ESP32 polls the backend and enters registration mode.
+7. Green LED turns ON and LCD shows REGISTER RFID / TAP CARD NOW.
+8. Tap the real card on the RC522 reader.
+9. ESP32 sends the actual UID to Laravel.
+10. Laravel checks that the UID is not already assigned.
+11. If unique, Laravel saves the UID in rfid_cards and links it to
+    the student.
+12. Orange LED blinks and LCD confirms registration.
+
+START AN ATTENDANCE SESSION
+1. Open Live Attendance.
+2. Select academic year, year level, section, subject, teacher if
+   applicable, ESP32 device, date, start/end time, attendance type
+   and grace period.
+3. Click Activate Scanner Session.
+4. Laravel validates the session and sets it to ACTIVE.
+5. ESP32 receives the active session on its next poll.
+6. Green LED turns ON and LCD shows READY - TAP RFID.
+
+SCAN ATTENDANCE
+1. Student taps the physical card.
+2. ESP32 reads the UID from RC522.
+3. ESP32 sends UID and scan reference to Laravel.
+4. Laravel checks the device, active session, card, student status,
+   section, subject enrollment, date and duplicate rule.
+5. Accepted attendance is inserted into attendance_records.
+6. Unknown, inactive, ineligible or duplicate scans are not inserted
+   as a new attendance record. Rejected attempts are logged.
+7. Orange LED and short beep = accepted scan.
+8. Red LED and error tone = rejected scan.
+9. LCD shows the server response.
+
+When an administrator closes a session, eligible students without an accepted scan are saved as ABSENT records. While a session is still active, students who have not scanned are shown as NOT YET RECORDED. Time Out scans require an accepted Time In for the same student, subject and date.
+
+DUPLICATE RULE
+---------------
+Only one Time In and one Time Out event are allowed for each student
+in the same attendance session. A repeat tap displays the original
+recorded time and does not insert another attendance row.
+
+------------------------------------------------------------
+10. LED / LCD / BUZZER BEHAVIOR
+------------------------------------------------------------
+
+Red LED 1 - GPIO 32
+- Stays ON while the ESP32 is powered.
+
+Red LED 2 - GPIO 33
+- Blinks for invalid/unknown/inactive cards, rejected scans,
+  RFID read failures and communication errors.
+
+Green LED - GPIO 26
+- ON when a valid attendance session is active or RFID registration
+  mode is active.
+- OFF when no session or registration command is active.
+
+Orange LED - GPIO 25
+- Blinks briefly after a successful attendance scan or card
+  registration.
+
+Buzzer - GPIO 27
+- One short beep for accepted scans.
+- Error pattern for rejected or unreadable cards.
+- Duplicate scan uses a separate lower tone.
+
+LCD
+- Shows startup, Wi-Fi, scanner state, registration prompts,
+  student scan result and rejection message.
+
+Servo
+- Opens briefly after an accepted event only if USE_SERVO_GATE=true.
+
+------------------------------------------------------------
+11. LIVE MONITORING / DEVICE HEARTBEAT
+------------------------------------------------------------
+
+- Device command polling interval: approximately 2.2 seconds.
+- Device heartbeat interval: approximately 5 seconds.
+- Web live attendance polling: approximately 2.5 seconds.
+- Device is displayed ONLINE when its last heartbeat is within
+  30 seconds; otherwise it is displayed OFFLINE.
+- Device events and scan attempts are stored in the database.
+- Communication failures while offline cannot reach the server at
+  that moment; the ESP32 displays an error and retries its connection.
+
+------------------------------------------------------------
+12. REPORTS AND DATA
+------------------------------------------------------------
+
+- Dashboard metrics come from database queries.
+- Student list and profile come from database records. CSV and Excel (.xlsx/.xls) student import are supported; use student_import_template.csv for the required header format.
+- Academic management records come from database tables.
+- Attendance sessions are stored in attendance_sessions.
+- Accepted attendance events are stored in attendance_records.
+- Accepted/rejected/duplicate scan attempts are stored in scan_logs.
+- ESP32 system events are stored in device_events.
+- Attendance corrections require a reason and create an audit_logs row.
+- PDF report uses Laravel DomPDF.
+- Excel report uses Laravel Excel.
+
+The dashboard aggregates eligible Time In attendance slots from
+today's active or closed sessions. Unscanned students in active sessions
+remain pending; absent counts are created when the session is closed.
+Each session summary is scoped to active students enrolled in its
+selected section and subject. A Time Out roster includes only students
+with an accepted Time In for that subject and date.
+
+------------------------------------------------------------
+13. TROUBLESHOOTING
+------------------------------------------------------------
+
+A. "Connection refused" or ESP32 shows API CONNECTION
+- Verify php artisan serve is running.
+- Verify --host=0.0.0.0 was used.
+- Verify the LAN IP in API_BASE_URL.
+- Verify Windows Firewall allows port 8000 on Private networks.
+- Verify ESP32 and PC are on the same network.
+
+B. Device is OFFLINE in the web interface
+- Check ESP32 power.
+- Check Wi-Fi SSID and password.
+- Check API_BASE_URL.
+- Check DEVICE_API_KEY.
+- Check Serial Monitor at 115200 baud.
+
+C. HTTP 401 / Invalid device key
+- Confirm the key in the Arduino sketch matches the key printed
+  by DeviceSeeder or the key shown after rotating a device key.
+- Ensure the device is enabled.
+- If the key was rotated, update and upload the firmware again.
+
+D. RFID card does not read
+- Verify RC522 wiring.
+- Confirm RC522 is powered by 3.3V.
+- Check SPI pins and antenna.
+- Keep the card close to the reader.
+- Use a compatible 13.56 MHz card/tag.
+
+E. Card is already assigned
+- A UID can belong to only one card record.
+- Open the existing student's profile and mark the old card LOST
+  or INACTIVE before registering a replacement.
+- A physical UID is never generated by this system.
+
+F. Scanner will not activate
+- Choose academic year, year level, section, subject, date, times,
+  attendance type, grace period and device.
+- Ensure the subject belongs to the selected section.
+- Ensure at least one active student is enrolled in that subject.
+
+G. Database migration error
+- Confirm MySQL is running.
+- Confirm database name, username and password in backend\.env.
+- Run:
+
+   php artisan config:clear
+   php artisan migrate:status
+
+H. Check Laravel errors
+- Open backend\storage\logs\laravel.log.
+- Check the PowerShell terminal running php artisan serve.
+
+I. PDF / Excel export fails
+- Run composer install in backend.
+- Confirm barryvdh/laravel-dompdf and maatwebsite/excel are installed.
+- Check PHP memory limit and file permissions.
+
+------------------------------------------------------------
+14. RESET / MAINTENANCE
+------------------------------------------------------------
+
+To reset all database records and rerun the seeders:
+
+   php artisan migrate:fresh --seed
+
+WARNING: This deletes all current database tables and records.
+Do not run it on a live production database.
+
+To clear Laravel cached configuration:
+
+   php artisan optimize:clear
+
+To view API routes:
+
+   php artisan route:list --path=api
+
+------------------------------------------------------------
+15. PRODUCTION SECURITY NOTES
+------------------------------------------------------------
+
+Before public deployment:
+- Use HTTPS with a valid TLS certificate.
+- Set APP_ENV=production and APP_DEBUG=false.
+- Use a strong unique administrator password.
+- Keep device API keys private.
+- Restrict FRONTEND_ORIGIN in backend\.env to the real frontend URL.
+- Use a dedicated MySQL user with only required database privileges.
+- Back up MySQL regularly.
+- Do not expose phpMyAdmin publicly.
+- Do not commit .env or API keys to Git.
+- Consider a secure reverse proxy and firewall rules for device API access.
+
+END OF SETUP GUIDE
+============================================================

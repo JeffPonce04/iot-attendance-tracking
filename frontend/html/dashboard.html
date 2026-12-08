@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard | OCC Attendance Tracking</title>
+    
+    <!-- Updated to link global.css AND dashboard.css -->
+    <link rel="stylesheet" href="../css/global.css">
+    <link rel="stylesheet" href="../css/dashboard.css">
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+
+    <!-- SIDEBAR NAVIGATION -->
+    <aside class="sidebar">
+        <a href="dashboard.html" class="sidebar-brand">
+            <img src="../image/occLogo.png" alt="OCC Logo">
+            <div class="sidebar-brand-text">
+                <h2>OCC Portal</h2>
+                <span>Attendance System</span>
+            </div>
+        </a>
+
+        <nav class="sidebar-menu">
+            <a href="dashboard.html" class="nav-item active">
+                <i class="fa-solid fa-border-all"></i> <span>Dashboard</span>
+            </a>
+            
+               <a href="students.html" class="nav-item"><i class="fa-solid fa-user-graduate"></i> <span>Students</span></a>
+
+            <a href="academic.html" class="nav-item"><i class="fa-solid fa-sitemap"></i> <span>Academic Management</span></a>
+
+            <a href="tracking.html" class="nav-item">
+                <i class="fa-solid fa-clipboard-user"></i> <span>Attendance Tracking</span>
+            </a>
+            <!-- <a href="records.html" class="nav-item">
+                <i class="fa-solid fa-clock-rotate-left"></i> <span>Attendance Record</span>
+            </a>
+            <a href="settings.html" class="nav-item">
+                <i class="fa-solid fa-gear"></i> <span>Settings</span>
+            </a> -->
+        </nav>
+
+        <div class="sidebar-bottom">
+            <a href="loginPage.html" class="nav-item logout">
+                <i class="fa-solid fa-arrow-right-from-bracket"></i> <span>Logout</span>
+            </a>
+        </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+        
+        <!-- Top Header -->
+        <header class="top-header">
+            <div class="header-left">
+                <button class="sidebar-toggle" id="sidebarToggle"><i class="fa-solid fa-bars"></i></button>
+                <div class="search-bar">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="text" placeholder="Search...">
+                </div>
+            </div>
+            
+            <div class="header-right">
+                <button class="icon-btn"><i class="fa-regular fa-bell"></i></button>
+                <div class="user-profile">
+                    <div class="user-avatar">A</div>
+                    <div class="user-info">
+                        <h4>Admin User</h4>
+                        <p>Administrator</p>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- PAGE CONTENT WRAPPER -->
+        <div class="page-content-wrapper">
+
+            <div class="page-header">
+                <div>
+                    <!-- Logo Removed, just Title -->
+                    <h1>Dashboard Overview</h1>
+                    <p>Welcome back! Here is the summary of attendance and student metrics.</p>
+                </div>
+                        <div class="header-actions" data-label="HEADER ACTIONS">
+                    <button class="btn-outline" id="labelToggle"><i class="fa-solid fa-tag"></i> Show Labels</button>
+                    <div class="range-toggle" id="rangeToggle">
+                        <button class="active" data-range="7">7D</button>
+                        <button data-range="30">30D</button>
+                    </div>
+                    <button class="btn-outline" id="exportDashboardBtn"><i class="fa-solid fa-download"></i> Export Data</button>
+                </div>
+            </div>
+
+
+
+
+                      <!-- ===== [SECTION 1] STAT CARDS ===== -->
+            <div class="stats-grid" data-label="1 · STAT CARDS">
+                <div class="stat-card skeleton" style="--i:0">
+                    <div class="stat-top"><span>Total Students</span><i class="fa-solid fa-user-group"></i></div>
+                    <div class="stat-value" data-count="0">0</div>
+                    <div class="stat-trend positive">Active student records</div>
+                </div>
+                <div class="stat-card skeleton" style="--i:1">
+                    <div class="stat-top"><span>Present Today</span><i class="fa-solid fa-user-check"></i></div>
+                    <div class="stat-value" data-count="0">0</div>
+                    <div class="stat-trend positive">Accepted Time In records today</div>
+                </div>
+                <div class="stat-card skeleton" style="--i:2">
+                    <div class="stat-top"><span>Absent Today</span><i class="fa-solid fa-user-xmark"></i></div>
+                    <div class="stat-value" data-count="0">0</div>
+                    <div class="stat-trend negative">Closed-session absences today</div>
+                </div>
+                <div class="stat-card skeleton" style="--i:3">
+                    <div class="stat-top"><span>Late Arrivals</span><i class="fa-solid fa-clock"></i></div>
+                    <div class="stat-value" data-count="0">0</div>
+                    <div class="stat-trend negative">Recorded late arrivals today</div>
+                </div>
+            </div>
+
+            <!-- ===== [SECTION 2] ATTENDANCE RATE + KPI STRIP ===== -->
+            <div class="kpi-strip" data-label="2 · KPI STRIP">
+                <div class="kpi skeleton" style="--i:4">
+                    <span class="kpi-label">Attendance Rate</span>
+                    <strong class="kpi-value" data-count="0" data-decimals="1" data-suffix="%">0%</strong>
+                    <div class="progress"><div class="progress-fill" data-width="0"></div></div>
+                </div>
+                <div class="kpi skeleton" style="--i:5">
+                    <span class="kpi-label">Punctuality Rate</span>
+                    <strong class="kpi-value" data-count="0" data-decimals="1" data-suffix="%">0%</strong>
+                    <div class="progress"><div class="progress-fill ok" data-width="0"></div></div>
+                </div>
+                <div class="kpi skeleton" style="--i:6">
+                    <span class="kpi-label">Absence Rate</span>
+                    <strong class="kpi-value" data-count="0" data-decimals="1" data-suffix="%">0%</strong>
+                    <div class="progress"><div class="progress-fill bad" data-width="0"></div></div>
+                </div>
+            </div>
+
+            <!-- ===== [SECTION 3] TREND CHART + COURSE DONUT ===== -->
+            <div class="dashboard-grid" data-label="3 · MAIN CHARTS">
+                <div class="panel-card skeleton" style="--i:7" data-label="3A · ATTENDANCE TREND">
+                    <div class="panel-header">
+                        <h3>Attendance Trend</h3>
+                        <span class="chip">Present vs Absent vs Late</span>
+                    </div>
+                    <div class="chart-box"><canvas id="trendChart"></canvas></div>
+                </div>
+                <div class="panel-card skeleton" style="--i:8" data-label="3B · COURSE DONUT">
+                    <div class="panel-header">
+                        <h3>Students by Year Level</h3>
+                    </div>
+                    <div class="chart-box small"><canvas id="courseChart"></canvas></div>
+                </div>
+            </div>
+
+            <!-- ===== [SECTION 4] PEAK HOURS + COURSE PERFORMANCE ===== -->
+            <div class="dashboard-grid equal" data-label="4 · INSIGHTS">
+                <div class="panel-card skeleton" style="--i:9" data-label="4A · CHECK-IN PEAK HOURS">
+                    <div class="panel-header"><h3>Check-in Peak Hours</h3></div>
+                    <div class="chart-box small"><canvas id="hoursChart"></canvas></div>
+                </div>
+                <div class="panel-card skeleton" style="--i:10" data-label="4B · COURSE PERFORMANCE">
+                    <div class="panel-header"><h3>Year Level Attendance Rate</h3></div>
+                    <ul class="rank-list" id="rankList"></ul>
+                </div>
+            </div>
+
+            <!-- ===== [SECTION 5] RECENT ACTIVITY ===== -->
+            <div class="panel-card skeleton" style="--i:11; margin-top:24px" data-label="5 · RECENT ACTIVITY">
+                <div class="panel-header">
+                    <h3>Recent Activity</h3>
+                    <button class="btn-text">View All</button>
+                </div>
+                <ul class="activity-list" id="recentActivityList"><li><div class="activity-info"><p>Loading attendance activity...</p></div></li></ul>
+            </div>
+
+
+
+
+            <!-- Bottom Grid (Chart & Recent Activity) -->
+            <div class="dashboard-grid">
+                <div class="panel-card">
+                    <div class="panel-header">
+                        <h3>Attendance Overview</h3>
+                        <button class="btn-text">View All</button>
+                    </div>
+                                       <div class="chart-placeholder" id="overviewBars" aria-label="Attendance overview from database"></div>
+                </div>
+                
+                <div class="panel-card">
+                    <div class="panel-header">
+                        <h3>Recent Activity</h3>
+                        <button class="btn-text">View All</button>
+                    </div>
+                    <ul class="activity-list" id="recentActivityListBottom"><li><div class="activity-info"><p>Loading attendance activity...</p></div></li></ul>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Added global.js to handle sidebar toggle -->
+    <script src="../Js/config.js"></script>
+    <script src="../Js/api.js"></script>
+    <script src="../Js/global.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    <script src="../Js/dashboard.js"></script></body>
+</html>

@@ -1,0 +1,5 @@
+.form-card { max-width: 600px; }
+.input-group { margin-bottom: 20px; }
+.input-group label { display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 8px; }
+.input-group input { width: 100%; padding: 12px; border: 1px solid var(--c-gray-300); border-radius: var(--radius-md); font-family: var(--font-main); font-size: 1rem; outline: none; transition: var(--transition); }
+.input-group input:focus { border-color: var(--c-black); }
