@@ -15,7 +15,10 @@
         seenScans: new Set(),
         feedKeys: new Set(),
         tapQueue: [],
-        tapTimer: null
+        tapTimer: null,
+        lastSig: null,
+        polling: false,
+        pollCount: 0
     };
 
     const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -372,8 +375,14 @@ function notAttendedRows() {
         return (summary?.session?.status || state.activeSession?.status) === 'CLOSED';
     }
 
-    function setCount(id, value) {
-        const el = $(id);
+    function patchStudent(studentId, changes) {
+        const row = (state.summary?.students || []).find(item => String(item.id) === String(studentId));
+        if (!row) return;
+        Object.assign(row, changes);
+        renderSummary(state.summary, true);
+    }
+
+    function setCount(id, value) {        const el = $(id);
         if (!el) return;
         cancelAnimationFrame(el._raf);
         const from = parseInt(el.textContent, 10);
@@ -439,7 +448,8 @@ function openExcuse(studentId) {
         }
         if (!state.activeSession?.id) return;
         $('excuseSaveBtn').disabled = true;
-        try {
+        patchStudent(state.excuseStudentId, { status: 'EXCUSED', excuse_reason: reason });
+        closeExcuse();        try {
             await window.apiRequest(`/attendance-sessions/${state.activeSession.id}/excuse`, {
                 method: 'POST',
                 body: { student_id: state.excuseStudentId, reason }
@@ -448,7 +458,8 @@ function openExcuse(studentId) {
             await reloadSummary();
             showToast('Student marked as excused.');
         } catch (error) {
-            $('excuseError').textContent = error.message;
+              showToast(error.message, 'error');
+            reloadSummary().catch(() => {});
         } finally {
             $('excuseSaveBtn').disabled = false;
         }
@@ -478,12 +489,13 @@ function openExcuse(studentId) {
             confirmText: 'Remove Scan',
             icon: 'fa-rotate-left'
         })) return;
-        try {
+        patchStudent(studentId, { status: 'PENDING', scanned_at: null });
+                try {
             await window.apiRequest(`/attendance-sessions/${state.activeSession.id}/remove-scan`, {
                 method: 'POST',
                 body: { student_id: Number(studentId) }
             });
-            await reloadSummary();
+reloadSummary().catch(() => {});
             showToast(`${name}'s scan was removed. They can scan again.`);
         } catch (error) {
             showToast(error.message, 'error');
@@ -511,12 +523,17 @@ const removeBtn = state.activeSession?.status === 'ACTIVE'
 return `<tr class="${isNew ? 'row-new' : ''}" style="--d:${delay}ms"><td>${avatar(row)}</td><td class="student-name">
 
 ${escapeHtml(row.full_name)}<br><span class="student-id">${escapeHtml(row.student_id)}</span></td><td>${escapeHtml(time)}</td><td class="status-cell"><span class="status-badge ${badge}">${escapeHtml(status)}</span>${removeBtn}</td></tr>`;       }).join('');
-        const first = $('attendanceTableBody').querySelector('tr');
-        first?.classList.add('row-highlight');
-        setTimeout(() => first?.classList.remove('row-highlight'), 1200);
+        if (animIdx > 0) {
+            const first = $('attendanceTableBody').querySelector('tr');
+            first?.classList.add('row-highlight');
+            setTimeout(() => first?.classList.remove('row-highlight'), 1200);
+        }
     }
 
-    function renderSummary(summary) {
+    function renderSummary(summary, force) {
+        const sig = JSON.stringify([summary.session?.status, summary.present, summary.late, summary.absent, summary.excused, summary.latest_scan?.scanned_at, summary.students]);
+        if (!force && sig === state.lastSig) return;
+        state.lastSig = sig;
         state.summary = summary;
         const isTimeOut = (summary.attendance_type || state.activeSession?.attendance_type) === 'TIME_OUT';
         const present = Number(summary.present || 0);
@@ -546,9 +563,7 @@ ${escapeHtml(row.full_name)}<br><span class="student-id">${escapeHtml(row.studen
         $('segPresent').style.width = `${(present / denom) * 100}%`;
         $('segLate').style.width = `${(late / denom) * 100}%`;
         $('segAbsent').style.width = `${(absent / denom) * 100}%`;
-        state.activeFilter = 'all';
-        $('summaryFilters').querySelectorAll('button').forEach(button => button.classList.toggle('active', button.dataset.filter === 'all'));
-        renderSummaryTable();
+            renderSummaryTable();
         renderLiveFeed(summary);
     }
 
@@ -573,11 +588,18 @@ ${escapeHtml(row.full_name)}<br><span class="student-id">${escapeHtml(row.studen
     }
 
     async function refreshLiveData() {
+        if (state.polling || document.hidden || !state.activeSession) return;
+        state.polling = true;
+        try { await refreshLiveDataOnce(); } finally { state.polling = false; }
+    }
+
+    async function refreshLiveDataOnce() {
         if (!state.activeSession) return;
         try {
+            const slow = state.pollCount++ % 3 === 0;
             const [summaryResult, devicesResult] = await Promise.all([
                 window.apiRequest(`/attendance-sessions/${state.activeSession.id}/summary`),
-                window.apiRequest('/devices')
+                slow ? window.apiRequest('/devices') : Promise.resolve(null)
             ]);
             const summary = summaryResult.summary;
             renderSummary(summary);
@@ -586,8 +608,8 @@ ${escapeHtml(row.full_name)}<br><span class="student-id">${escapeHtml(row.studen
                 ? `Latest accepted scan: ${latest.student?.full_name || 'Student'} — ${latest.status} at ${formatDateTime(latest.scanned_at)}`
                 : 'Waiting for a physical RFID card scan from the ESP32.';
             $('scan-result').classList.add('show');
-            const device = (devicesResult.devices || []).find(row => Number(row.id) === Number(state.activeSession.device_id));
-            const connection = device?.is_online ? `ESP32 ONLINE · last seen ${formatDateTime(device.last_seen_at)}` : `ESP32 OFFLINE · last seen ${formatDateTime(device?.last_seen_at)}`;
+            if (!devicesResult) return;
+            const device = (devicesResult.devices || []).find(row => Number(row.id) === Number(state.activeSession.device_id));            const connection = device?.is_online ? `ESP32 ONLINE · last seen ${formatDateTime(device.last_seen_at)}` : `ESP32 OFFLINE · last seen ${formatDateTime(device?.last_seen_at)}`;
             const online = Boolean(device?.is_online);
             const lastSeen = device?.last_seen_at ? new Date(device.last_seen_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : 'never';
             $('scannerInstruction').textContent = `${state.activeSession.subject?.name || ''} · ${state.activeSession.section?.name || ''}\n${online ? 'ESP32 online' : `ESP32 last seen: ${lastSeen}`}`;
@@ -774,6 +796,8 @@ ${escapeHtml(row.full_name)}<br><span class="student-id">${escapeHtml(row.studen
             state.tapTimer = null;
             state.tapQueue = [];
             state.seenSessionId = null;
+            state.lastSig = null;
+            state.pollCount = 0;
             $('tapCard').hidden = true;
           ['insTotal', 'insAttended', 'insNotYet', 'insLate', 'insNot', 'insExcused'].forEach(id => { $(id).textContent = '0'; });
             closeNotAttended();

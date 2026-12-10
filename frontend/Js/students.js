@@ -246,7 +246,7 @@
                 <td><span class="status-pill ${active ? 'active' : 'inactive'}">${active ? 'Active' : 'Inactive'}</span></td>
                               <td>
                     <div class="row-actions">
-                        <button type="butt  on" class="icon-action" data-edit-student="${student.id}" title="Edit Student"><i class="fa-solid fa-pen"></i></button>
+                       <button type="button" class="icon-action" data-edit-student="${student.id}" title="Edit Student"><i class="fa-solid fa-pen"></i></button>
                         ${!student.active_rfid_card ? `<button type="button" class="icon-action attention" data-scan-rfid="${student.id}" title="Scan RFID"><i class="fa-solid fa-wifi"></i></button>` : ''}                        ${student.active_rfid_card ? `<button type="button" class="icon-action warn" data-deactivate-card="${student.active_rfid_card.id}" title="Deactivate RFID"><i class="fa-solid fa-id-card"></i></button>` : ''}
                         ${active ? `<button type="button" class="icon-action danger" data-archive-student="${student.id}" title="Deactivate Student"><i class="fa-solid fa-user-slash"></i></button>` : ''}
                     </div>
@@ -257,15 +257,7 @@
             const student = state.sectionStudents.find(row => Number(row.id) === Number(button.dataset.editStudent));
             if (student) openStudentModal(student);
         }));
-        tbody.querySelectorAll('[data-scan-rfid]').forEach(button => button.addEventListener('click', async () => {
-            const student = state.sectionStudents.find(row => Number(row.id) === Number(button.dataset.scanRfid));
-            if (student) {
-                state.rfidStudentId = student.id;
-                state.editingStudent = student;
-                await window.openRfidModal();
-            }
-        }));
-        tbody.querySelectorAll('[data-scan-rfid]').forEach(button => button.addEventListener('click', async () => {
+             tbody.querySelectorAll('[data-scan-rfid]').forEach(button => button.addEventListener('click', async () => {
             const student = state.sectionStudents.find(row => Number(row.id) === Number(button.dataset.scanRfid));
             if (student) {
                 state.rfidStudentId = student.id;
@@ -496,7 +488,7 @@
     }
 
     function stopRegistrationPolling() {
-        clearInterval(state.registrationTimer);
+        clearTimeout(state.registrationTimer);
         state.registrationTimer = null;
     }
 
@@ -536,8 +528,12 @@
 
     async function startRfidRegistration(studentId) {
         try {
-            await cancelRegistration();
-            await loadDevices();
+            // Show the modal right away; cancel the old command and refresh devices in parallel.
+            window.openModal('rfidScanModal');
+            state.registeredUid = '';
+            $('scannedTagDisplay').textContent = '';
+            setRfidState('loading', 'Connecting to scanner...', 'Sending registration mode to the ESP32.');
+            await Promise.all([cancelRegistration(), loadDevices()]);
 
             const select = $('rfidDeviceSelect');
             if (!select.value) {
@@ -548,10 +544,6 @@
             if (!select.value) throw new Error('No enabled ESP32 device is registered. Add or enable a device first.');
             const device = state.devices.find(row => String(row.id) === select.value);
 
-            window.openModal('rfidScanModal');
-            state.registeredUid = '';
-            $('scannedTagDisplay').textContent = '';
-            setRfidState('loading', 'Connecting to scanner...', 'Sending registration mode to the ESP32.');
             $('rfidRegistrationMessage').textContent = device && !device.is_online
                 ? `${device.name} looks offline. Check its power and Wi-Fi; it will start as soon as it reconnects.`
                 : '';
@@ -561,13 +553,19 @@
             });
             state.rfidStudentId = studentId;
             state.registrationCommandId = result.command.id;
-            const commandId = result.command.id;
-            state.registrationTimer = setInterval(() => pollRegistrationCommand(commandId), 1000);
+               const commandId = result.command.id;
+            if (!$('rfidScanModal').classList.contains('active')) { cancelRegistration(); return; }  // closed while connecting
+            pollRegistrationCommand(commandId);   // check right away, then keep polling
         } catch (error) {
             showToast(error.message, 'error');
             $('rfidRegistrationMessage').textContent = error.message;
             setRfidState('waiting', 'Registration not started', 'Close this window and try Scan Tag again.');
         }
+    }
+
+    function scheduleRegistrationPoll(commandId, delay = 500) {
+        clearTimeout(state.registrationTimer);
+        state.registrationTimer = setTimeout(() => pollRegistrationCommand(commandId), delay);
     }
 
     async function pollRegistrationCommand(commandId) {
@@ -576,10 +574,12 @@
             const response = await window.apiRequest(`/device-commands/${commandId}`);
             if (state.registrationCommandId !== commandId) return;
             const command = response.command;
+            state.pollErrors = 0;
 
             if (command.status === 'DELIVERED') {
                 setRfidState('waiting', 'Scanner Ready', "The ESP32 is ready. Tap the student's RFID card on the reader now.");
-                $('rfidRegistrationMessage').textContent = 'ESP32 is in registration mode.';
+                // A rejected card (e.g. already registered) keeps the command open: show why, then tap another card.
+                $('rfidRegistrationMessage').textContent = command.result?.message || 'ESP32 is in registration mode.';
             } else if (command.status === 'COMPLETED') {
                 stopRegistrationPolling();
                 state.registrationCommandId = null;
@@ -596,11 +596,20 @@
             } else if (['FAILED', 'EXPIRED', 'CANCELLED'].includes(command.status)) {
                 stopRegistrationPolling();
                 state.registrationCommandId = null;
-                const reason = command.result?.message || `RFID registration ${command.status.toLowerCase()}.`;
+                const reason = command.result?.message || command.message || command.error_message || `RFID registration ${command.status.toLowerCase()}.`;
                 $('rfidRegistrationMessage').textContent = reason;
-                setRfidState('waiting', 'Registration stopped', 'Close this window and try Scan Tag again.');
+                setRfidState('waiting', 'Registration failed', reason);
+                showToast(reason, 'error');
             }
+            // PENDING / DELIVERED: keep polling
+            if (state.registrationCommandId === commandId) scheduleRegistrationPoll(commandId);
         } catch (error) {
+            // One slow or failed request should not kill registration: stop after 3 in a row.
+            state.pollErrors = (state.pollErrors || 0) + 1;
+            if (state.registrationCommandId === commandId && state.pollErrors < 3) {
+                scheduleRegistrationPoll(commandId, 1000);
+                return;
+            }
             stopRegistrationPolling();
             state.registrationCommandId = null;
             $('rfidRegistrationMessage').textContent = error.message;

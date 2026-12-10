@@ -1259,7 +1259,7 @@
 
         // Start observing once DOM is ready
         if (feedBody) {
-            observer.observe(feedBody, { childList: true, subtree: true });
+            // observer disabled: feed already renders 4 columns
         }
 
         // ========================================================================
@@ -1275,7 +1275,7 @@
                 }
             }
         }
-        setInterval(fixEmptyRow, 500);
+        // removed: caused constant flicker
 
     })();
     </script>
